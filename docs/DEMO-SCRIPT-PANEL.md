@@ -58,7 +58,7 @@ No watch: skip the beat and say "and it pairs with a Wear OS watch in four digit
 ## Beat 7 — 1:26–1:30 — The close
 
 Screen: the panel, build stamp readable.
-Say: "Hail Hermes. 373 tests, no npm dependencies, and a build stamp that proves which one you are
+Say: "Hail Hermes. 380 tests, no npm dependencies, and a build stamp that proves which one you are
 looking at."
 
 ## Rules

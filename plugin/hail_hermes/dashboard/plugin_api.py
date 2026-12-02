@@ -788,6 +788,88 @@ def setup_check() -> dict[str, Any]:
     return run_setup_check()
 
 
+@router.get("/doctor/remedy")
+def doctor_remedy() -> dict[str, Any]:
+    """The easy button's data: is the launcher blocked, why, and the steps that fix it."""
+    from .. import doctor as doctor_api
+
+    return doctor_api.blocked_launcher_remedy()
+
+
+@router.post("/doctor/open-security")
+def doctor_open_security() -> dict[str, Any]:
+    """Open Windows Security at the right place. The app cannot flip the switch itself, by design."""
+    from .. import doctor as doctor_api
+
+    opened, message = doctor_api.open_security_home()
+    return {"ok": opened, "message": message}
+
+
+@router.get("/doctor")
+def connection_doctor() -> dict[str, Any]:
+    """Why the watch cannot connect, as a list the pane can draw.
+
+    The same checks the CLI prints, exposed here because the person who needs them is looking at the
+    pane, not a terminal.
+    """
+    from .. import doctor as doctor_api
+
+    state = _resolve_state_dir()
+    checks = doctor_api.run_checks(state_dir=state)
+    return {
+        "ok": all(check["ok"] for check in checks),
+        "address": doctor_api.lan_address(),
+        "checks": checks,
+    }
+
+
+@router.post("/doctor/fix")
+def connection_doctor_fix(body: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Run the safe fixes, then report what is left. Never pretends: a refused fix is listed."""
+    from .. import doctor as doctor_api
+
+    state = _resolve_state_dir()
+    done = doctor_api.autofix(state_dir=state)
+    checks = doctor_api.run_checks(state_dir=state)
+    return {
+        "ok": all(check["ok"] for check in checks),
+        "fixed": done,
+        "address": doctor_api.lan_address(),
+        "checks": checks,
+    }
+
+
+@router.get("/connect")
+def connect_details() -> dict[str, Any]:
+    """What to type on the watch, and anything waiting to be let in."""
+    from .. import doctor as doctor_api
+
+    state = _resolve_state_dir()
+    live = Store(state).read_live() or {}
+    port = int(live.get("port") or 8767)
+    address = doctor_api.lan_address()
+    # Same control channel the /pending route uses, so there is one way to ask the hub who is waiting.
+    pending: list[dict[str, Any]] = []
+    client, down = _try_client()
+    if down is None and client is not None and _read_live(client):
+        try:
+            rows = _control_call(client, "pair_list")
+            pending = [
+                {"request_id": row.get("request_id"), "match_code": row.get("match_code"),
+                 "name": row.get("name"), "expires_in": row.get("expires_in")}
+                for row in rows
+            ]
+        except Exception:  # noqa: BLE001 - nothing waiting is not an error worth showing
+            pending = []
+    return {
+        "address": address,
+        "port": port,
+        "target": f"{address}:{port}" if address else "",
+        "loopback_only": doctor_api.is_loopback(address),
+        "pending": pending,
+    }
+
+
 @router.get("/settings")
 def get_settings() -> dict[str, Any]:
     values = read_settings(_resolve_state_dir())
@@ -804,6 +886,21 @@ def get_settings() -> dict[str, Any]:
 
 # Saves read the current settings and then write; one at a time so two saves cannot drop each other's changes.
 _settings_save_lock = threading.Lock()
+
+
+def _push_settings_to_devices() -> None:
+    """Tell the hub to send the new settings to every connected device.
+
+    Best effort on purpose: if the hub is down the settings are still saved, and the watch picks them up
+    the next time it connects. A save must never fail because a watch is asleep.
+    """
+    try:
+        client, down = _try_client()
+        if down is not None or client is None or not _read_live(client):
+            return
+        _control_call(client, "settings_push")
+    except Exception:  # noqa: BLE001 - saving must not depend on a device being awake
+        return
 
 
 @router.post("/settings")
@@ -845,6 +942,7 @@ def _save_settings(body: dict[str, Any] | None) -> dict[str, Any]:
     previous = read_settings(state_dir)
     try:
         updated = update_settings(state_dir, payload)
+        _push_settings_to_devices()
     except (ValueError, OSError) as exc:
         return {"ok": False, "error": str(exc)}
     _notify_hub_settings_changed(state_dir)

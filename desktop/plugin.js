@@ -855,7 +855,7 @@ function WristSettingsView({
             children: `Using now: ${cfg.provider || 'Hermes default'}${cfg.model ? ' · ' + cfg.model : ''}`
           }),
           jsx('div', { style: { color: textSecondary }, children: 'Quick picks on the watch — pick up to five' }),
-          jsx('div', { style: { color: textSecondary, fontSize: '11px' }, children: 'These are the models the wrist can switch between. Only models Hermes has already authorised appear here.' }),
+          jsx('div', { style: { color: textSecondary, fontSize: '11px' }, children: 'These are the models the wrist can switch between. The list is visible, not verified: it is the configured model, local endpoints and the names Hermes has cached, and Hermes decides at answer time.' }),
           jsx(ModelPicker, {
             multi: true,
             max: 5,
@@ -1143,7 +1143,8 @@ function WristSettingsView({
           jsxs('div', {
             style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' },
             children: [
-              jsx('strong', { children: '4. Personality (soul.md)' }),
+              jsx('strong', { children: '4. Personality' }),
+              jsx('span', { style: { fontSize: '11px', color: textSecondary }, children: 'saved when you click away' }),
               jsx(Button, {
                 size: 'sm',
                 variant: 'ghost',
@@ -1165,7 +1166,7 @@ function WristSettingsView({
       jsxs('section', {
         style: sectionStyle,
         children: [
-          jsx('strong', { children: '5. Memory (MEMORY.md)' }),
+          jsx('strong', { children: '5. Things Hermes remembers' }),
           jsx('pre', {
             style: {
               margin: 0,
@@ -1248,6 +1249,28 @@ function WristSettingsView({
             ]
           }),
           jsx('div', { style: { color: textSecondary }, children: 'Put your watch and this computer on the same home Wi-Fi.' }),
+          jsxs('label', {
+            style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '8px' },
+            children: [
+              'Icon only',
+              jsx('input', {
+                type: 'checkbox', role: 'switch',
+                checked: cfg.status_icon_only === '1',
+                disabled: !!busyKey,
+                onChange: ev => { void savePatch({ status_icon_only: ev.target.checked ? '1' : '' }) }
+              })
+            ]
+          }),
+          jsx('div', { style: { color: textSecondary }, children: 'Show just the watch symbol in the menu bar.' }),
+          // Off is the safe default, and an off listener looks exactly like a broken watch. Say it in
+          // words here, where the switch is, instead of leaving a user to conclude the app is dead.
+          cfg.lan_enabled
+            ? null
+            : jsx('div', {
+              style: { color: '#e0b341', fontSize: '12px' },
+              children: 'Connections are off. Until you turn this on, no watch can find this computer — '
+                + 'and nothing else changes: the panel and the hub stay on this machine only.'
+            }),
           jsx('div', { style: { color: textSecondary }, children: 'Paired devices' }),
           pairedDevices.length === 0
             ? jsx('div', { style: { color: textSecondary }, children: 'No paired devices.' })
@@ -1617,16 +1640,221 @@ function WatchTab({ ctx }) {
     error
       ? jsx('span', { role: 'alert', style: { color: 'var(--ui-severity-warning, #c90)', fontSize: '11px' }, children: t('watchConnectFailed') })
       : null,
-    jsx('span', { style: { color: textSecondary }, children: t('watchConnectHelp') })
+    jsx('span', { style: { color: textSecondary }, children: t('watchConnectHelp') }),
+    // Same answers as `hermes hail doctor`, on the page instead of in a terminal.
+    jsx(ConnectionCard, { ctx })
   ] })
 }
 
-function WristPane({ ctx }) {
+// The connection card: pairing and diagnosis where the person actually is.
+
+// The CLI doctor exists for people who live in a terminal; a user needs the same answers on the page
+// they are looking at. This card shows the exact address to type on the watch, lets a request in with
+// one click, and runs the same checks with a "Fix what's safe" button that reports honestly.
+function ConnectionCard({ ctx }) {
+  const [connect, setConnect] = useState(null)
+  const [checks, setChecks] = useState(null)
+  const [busy, setBusy] = useState('')
+  const [said, setSaid] = useState('')
+  const [error, setError] = useState('')
+  const [remedy, setRemedy] = useState(null)
+
+  const loadConnect = useCallback(async () => {
+    try {
+      const answer = await ctx.rest('/connect', { timeoutMs: 4000 })
+      if (answer && !answer.error) setConnect(answer)
+    } catch { /* the address is a nicety; the checks still work */ }
+  }, [ctx])
+
+  const loadChecks = useCallback(async () => {
+    try {
+      const answer = await ctx.rest('/doctor', { timeoutMs: 8000 })
+      if (answer && !answer.error) setChecks(answer)
+      else setError('could not run the checks')
+      // One question, one answer: is the one thing that stops everything blocked, and what fixes it?
+      try {
+        const fix = await ctx.rest('/doctor/remedy', { timeoutMs: 6000 })
+        if (fix && !fix.error) setRemedy(fix)
+      } catch { /* the checks themselves still render */ }
+    } catch {
+      setError('could not run the checks')
+    }
+  }, [ctx])
+
+  useEffect(() => {
+    void loadConnect()
+    void loadChecks()
+    const stop = ctx.setInterval(() => { void loadConnect() }, 4000)
+    return () => stop()
+  }, [ctx, loadConnect, loadChecks])
+
+  async function fix() {
+    setBusy('fix')
+    setSaid('')
+    setError('')
+    try {
+      const answer = await ctx.rest('/doctor/fix', { method: 'POST', timeoutMs: 20000 })
+      if (answer?.checks) setChecks(answer)
+      const fixed = Array.isArray(answer?.fixed) ? answer.fixed : []
+      setSaid(fixed.length ? fixed.join(' · ') : 'nothing needed fixing')
+      void loadConnect()
+    } catch {
+      setError('the fix did not run — check the hub is up')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  async function approve(requestId) {
+    setBusy('approve')
+    setError('')
+    try {
+      const answer = await ctx.rest('/approve', { method: 'POST', body: { request_id: requestId }, timeoutMs: 8000 })
+      if (!answer?.ok) throw new Error('refused')
+      setSaid('approved — the watch should connect in a moment')
+      void loadConnect()
+      void loadChecks()
+    } catch {
+      setError('could not approve that request')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const failing = (checks?.checks || []).filter(check => !check.ok)
+  const target = connect?.target || ''
+
+  return jsxs('div', {
+    style: {
+      border: '1px solid ' + stroke, borderRadius: '12px', padding: '14px 16px',
+      display: 'flex', flexDirection: 'column', gap: '10px'
+    },
+    children: [
+      jsxs('div', {
+        style: { display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '10px' },
+        children: [
+          jsx('strong', { style: { fontSize: '13px' }, children: 'Connect a watch' }),
+          checks
+            ? jsx('span', {
+              style: { fontSize: '11.5px', color: failing.length ? 'var(--ui-severity-warning, #c90)' : 'var(--ui-severity-success, #2a8)' },
+              children: failing.length ? `${failing.length} thing${failing.length === 1 ? '' : 's'} to fix` : 'everything checks out'
+            })
+            : null
+        ]
+      }),
+      jsxs('div', {
+        style: { display: 'flex', flexDirection: 'column', gap: '4px' },
+        children: [
+          jsx('span', { style: { fontSize: '12px', color: textSecondary }, children: 'On the watch, open Hail Hermes and use this address:' }),
+          jsx('code', {
+            style: {
+              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '15px',
+              padding: '6px 10px', borderRadius: '8px', border: '1px solid ' + stroke,
+              background: 'var(--ui-fill-tertiary, rgba(127,127,127,0.10))'
+            },
+            children: target || 'no LAN address — connect this computer to the same Wi-Fi'
+          })
+        ]
+      }),
+      (connect?.pending || []).length
+        ? jsx('div', {
+          style: { display: 'flex', flexDirection: 'column', gap: '6px', padding: '8px 10px', borderRadius: '9px', border: '1px solid ' + stroke },
+          children: (connect.pending).map(item => jsxs('div', {
+            key: item.request_id || item.match_code,
+            style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' },
+            children: [
+              jsxs('span', {
+                style: { fontSize: '12.5px' },
+                children: [
+                  item.name || 'a watch',
+                  ' wants to connect — does it show ',
+                  jsx('strong', { style: { fontVariantNumeric: 'tabular-nums', letterSpacing: '0.1em' }, children: item.match_code })
+                ]
+              }),
+              jsx(Button, { size: 'sm', disabled: !!busy, onClick: () => { void approve(item.request_id) }, children: 'Approve' })
+            ]
+          }))
+        })
+        : null,
+      jsxs('div', {
+        style: { display: 'flex', gap: '8px', flexWrap: 'wrap' },
+        children: [
+          jsx(Button, { size: 'sm', variant: 'secondary', disabled: !!busy, onClick: () => { setBusy('check'); void loadChecks().finally(() => setBusy('')) }, children: busy === 'check' ? 'Checking…' : 'Check connection' }),
+          jsx(Button, { size: 'sm', variant: 'secondary', disabled: !!busy, onClick: () => { void fix() }, children: busy === 'fix' ? 'Fixing…' : "Fix what's safe" })
+        ]
+      }),
+      // The easy button. A blocked launcher stops the hub, which stops the watch, so it is offered
+      // before the list of smaller problems rather than buried at the bottom of it.
+      remedy?.blocked
+        ? jsxs('div', {
+          style: { border: '1px solid rgba(240,178,74,.34)', background: 'rgba(240,178,74,.08)', borderRadius: '10px', padding: '10px 11px', display: 'flex', flexDirection: 'column', gap: '8px' },
+          children: [
+            jsx('strong', { style: { fontSize: '12.5px' }, children: 'Windows is blocking the piece that starts the hub' }),
+            jsx('div', { style: { fontSize: '11.5px', color: textSecondary }, children: remedy.why }),
+            jsx('div', { style: { fontSize: '11.5px', color: textSecondary, whiteSpace: 'pre-line', fontFamily: 'ui-monospace, Menlo, monospace' }, children: (remedy.steps || []).join('\n') }),
+            jsxs('div', {
+              style: { display: 'flex', gap: '8px', flexWrap: 'wrap' },
+              children: [
+                jsx(Button, {
+                  size: 'sm', disabled: !!busy,
+                  onClick: async () => {
+                    setBusy('security')
+                    try {
+                      const answer = await ctx.rest('/doctor/open-security', { method: 'POST', timeoutMs: 12000 })
+                      setSaid(answer?.message || 'opened Windows Security')
+                    } catch { setError('could not open Windows Security') } finally { setBusy('') }
+                  },
+                  children: busy === 'security' ? 'Opening…' : 'Open Windows Security'
+                }),
+                jsx(Button, {
+                  size: 'sm', variant: 'secondary',
+                  onClick: () => {
+                    const text = ['To let Hail Hermes start its hub:', ...(remedy.steps || [])].join('\n')
+                    void ctx.clipboard?.writeText?.(text)
+                    setSaid('steps copied')
+                  },
+                  children: 'Copy the steps'
+                })
+              ]
+            })
+          ]
+        })
+        : null,
+      checks?.checks?.length
+        ? jsx('div', {
+          style: { display: 'flex', flexDirection: 'column', gap: '5px' },
+          children: checks.checks.map(check => jsxs('div', {
+            key: check.id,
+            style: { display: 'flex', gap: '8px', alignItems: 'flex-start', fontSize: '12px' },
+            children: [
+              jsx('span', {
+                style: { color: check.ok ? 'var(--ui-severity-success, #2a8)' : 'var(--ui-severity-warning, #c90)', flex: 'none', width: '12px' },
+                children: check.ok ? '✓' : '!'
+              }),
+              jsxs('div', {
+                children: [
+                  jsx('div', { children: check.label }),
+                  check.ok ? null : jsx('div', { style: { color: textSecondary, fontSize: '11.5px' }, children: check.fix || check.detail })
+                ]
+              })
+            ]
+          }))
+        })
+        : null,
+      said ? jsx('div', { role: 'status', style: { fontSize: '11.5px', color: textSecondary }, children: said }) : null,
+      error ? jsx('div', { role: 'alert', style: { fontSize: '11.5px', color: 'var(--ui-severity-warning, #c90)' }, children: error }) : null
+    ]
+  })
+}
+
+function WristPane({ ctx, initialTab }) {
   const t = usePluginI18n(ID)
   const [hub, setHub] = useState(null)
   const [pending, setPending] = useState([])
   const [settings, setSettings] = useState(null)
-  const [tab, setTab] = useState('talk')
+  // The status menu is a launcher: "Continue →" must land on Sessions, "Settings" on Settings. Without
+  // this the pane always opened on Talk and the label was a lie.
+  const [tab, setTab] = useState(initialTab || 'talk')
   const showSettings = tab === 'settings'
   // Watch is no longer a peer tab: a judge without hardware should not see a hardware tab first.
   // It lives behind "More", and a watch that is asking to pair raises a banner on Talk instead.
@@ -2110,36 +2338,47 @@ function WristPane({ ctx }) {
     wantConnectionRef.current = true
     clearReconnect()
     cancelCaptureDiscard()
-    tearDownWs()
-    const ws = new WebSocket(latest.ws_url)
-    ws.binaryType = 'arraybuffer'
-    wsRef.current = ws
-    ws.onopen = () => {
-      const token = readStoredToken(ctx)
-      const hello = {
-        type: 'hello',
-        v: 2,
-        device_id: latest.device_id,
-        name: 'Hail Hermes Desktop',
-        kind: 'desktop',
-        caps: {}
-      }
-      if (token) {
-        hello.token = token
-      }
-      ws.send(JSON.stringify(hello))
+    // Never build a second socket onto the same address while one is already alive. Two panes holding the
+    // same device id kick each other off, which is the "Connecting → Ready → Connecting" flicker: every new
+    // socket evicts the previous one, and the watch is left chasing a link that keeps disappearing.
+    const existing = wsRef.current
+    if (existing && existing.readyState <= 1 && existing.__hailUrl === latest.ws_url) {
+      startPingLoop()
+      return
     }
-    ws.onmessage = ev => handleWsMessage(ev.data)
-    ws.onclose = () => {
-      cancelCaptureDiscard()
-      tearDownWs()
-      if (wantConnectionRef.current) {
-        scheduleReconnect()
+    tearDownWs()
+    // Join the one shared connection instead of opening another. Every instance keeps its own React state;
+    // only the socket is shared, so one pane opening can no longer evict another.
+    let link = null
+    link = hailLinkSubscribe(
+      latest.ws_url,
+      data => handleWsMessage(data),
+      () => {
+        const token = readStoredToken(ctx)
+        const hello = {
+          type: 'hello', v: 2, device_id: latest.device_id,
+          name: 'Hail Hermes Desktop', kind: 'desktop', caps: {}
+        }
+        if (token) hello.token = token
+        link.send(JSON.stringify(hello))
+        // The hub drops a socket that is silent for 60 s, so the heartbeat starts with the socket.
+        startPingLoop()
+      },
+      () => {
+        cancelCaptureDiscard()
+        if (wantConnectionRef.current) scheduleReconnect()
       }
+    )
+    wsRef.current = {
+      send: payload => link.send(payload),
+      get readyState() { return link.readyState() },
+      close: () => link.release(),
+      __hailUrl: latest.ws_url,
+      __link: link
     }
     // No toast here: the pane already states the connection in its own status row and offers Retry,
     // and this fires on every reconnect attempt. Notifying made a normal retry look like a failure.
-    ws.onerror = () => {}
+    // No per-socket error hook: the shared link reports closes through its subscribers.
   }, [hubError, ctx, handleWsMessage, t])
 
   openSocketRef.current = openSocket
@@ -2920,18 +3159,9 @@ async function pollStatus(ctx) {
   statusPoll = (async () => {
     try {
       let status, pend, cfg
-      const controller = new AbortController()
-      const timer = setTimeout(() => controller.abort(), 2000)
-      try {
-        const response = await fetch('http://127.0.0.1:8767/status', { signal: controller.signal, cache: 'no-store' })
-        if (!response.ok) throw new Error('status unavailable')
-        const direct = await response.json()
-        if (!direct?.running || !Array.isArray(direct.pending) || !Array.isArray(direct.devices)) throw new Error('invalid status')
-        status = { ...bridgeMetadata, ...direct, ws_url: 'ws://127.0.0.1:8767/pocket' }
-        pend = { pending: direct.pending }
-        cfg = wristSnapshot.settings
-        refreshMetadata(ctx)
-      } catch {
+      {
+        // Through the dashboard API only. A direct fetch to the hub forced a wildcard CORS header on
+        // /status just to be readable, which let any page on the machine read it.
         status = await ctx.rest('/status', { timeoutMs: 3000 })
         if (!status?.running || status?.error) throw new Error('busy')
         bridgeMetadata = status
@@ -2940,7 +3170,7 @@ async function pollStatus(ctx) {
           ctx.rest('/settings', { timeoutMs: 3000 })
         ])
         if (pend?.error) throw new Error('busy')
-      } finally { clearTimeout(timer) }
+      }
       statusCached = { status, pend, cfg }
       statusFailures = 0
       statusNextAt = Date.now() + POLL_BASE_MS
@@ -3379,11 +3609,11 @@ function CharacterTab({ ctx }) {
 
 let closeWorkspace = null
 let toggleMini = null
-function openFullWristPane(ctx) {
+function openFullWristPane(ctx, tab) {
   if (typeof host.openWorkspace !== 'function') return false
   closeWorkspace = host.openWorkspace('hail-hermes', {
     title: 'Hail Hermes',
-    render: () => jsx(WristPane, { ctx }),
+    render: () => jsx(WristPane, { ctx, initialTab: tab }),
     onClose: () => { closeWorkspace = null }
   })
   return true
@@ -3434,6 +3664,65 @@ function CharacterCard({ ch, selected, onPick, disabled, name = 'pocket-characte
       })
     ]
   })
+}
+
+// A device row should answer "why", not just "offline": closed pane, or a watch that was last heard
+// from two days ago. Both are in the payload already (`last_seen`), they were simply never shown.
+function deviceStateLabel(dev, nowMs) {
+  if (dev.connected) return 'connected'
+  if (dev.kind === 'desktop') return 'pane closed'
+  const seen = Number(dev.last_seen || 0)
+  if (!seen) return 'never connected'
+  const mins = Math.max(0, Math.round((nowMs / 1000 - seen) / 60))
+  if (mins < 1) return 'just now'
+  if (mins < 60) return `${mins}m ago`
+  const hours = Math.round(mins / 60)
+  if (hours < 24) return `${hours}h ago`
+  const days = Math.round(hours / 24)
+  return `${days}d ago`
+}
+
+// One socket for the whole plugin, no matter how many places Hermes mounts this UI.
+//
+// Hermes renders the pane in several spots at once. Each copy used to open its own socket under the same
+// device id, the hub kept the newest and closed the rest (4001 "replaced"), and seven connections opened in
+// 150 ms -- so the link never settled: the header flickered, the watch never found a partner, and settings
+// never landed. Instances now subscribe to one connection and are told when it opens, closes or speaks.
+const hailLink = { ws: null, url: null, subs: new Set(), refs: 0, hbStop: null, openWaiters: [] };
+
+function hailLinkSubscribe(url, onMessage, onOpen, onClose) {
+  hailLink.subs.add({ onMessage, onOpen, onClose });
+  hailLink.refs += 1;
+  if (!hailLink.ws || hailLink.url !== url || hailLink.ws.readyState > 1) {
+    hailLink.url = url
+    const ws = new WebSocket(url)
+    ws.binaryType = 'arraybuffer'
+    hailLink.ws = ws
+    ws.onopen = () => { for (const sub of [...hailLink.subs]) { try { sub.onOpen?.() } catch { /* one bad listener */ } } }
+    ws.onmessage = ev => { for (const sub of [...hailLink.subs]) { try { sub.onMessage(ev.data) } catch { /* one bad listener */ } } }
+    ws.onclose = () => {
+      if (hailLink.ws === ws) { hailLink.ws = null }
+      for (const sub of [...hailLink.subs]) { try { sub.onClose?.() } catch { /* one bad listener */ } }
+    }
+  }
+  return {
+    send: payload => { const ws = hailLink.ws; if (ws && ws.readyState === 1) ws.send(payload) },
+    readyState: () => (hailLink.ws ? hailLink.ws.readyState : 3),
+    release: () => {
+      for (const sub of [...hailLink.subs]) {
+        if (sub.onMessage === onMessage) hailLink.subs.delete(sub)
+      }
+      hailLink.refs -= 1
+      // Do not close just because one instance unmounted: another is very likely mounting right now, and
+      // closing here is what turns a remount into a flap.
+      if (hailLink.refs <= 0) {
+        const ws = hailLink.ws
+        hailLink.ws = null
+        hailLink.url = null
+        if (ws && ws.readyState <= 1) { try { ws.close() } catch { /* already gone */ } }
+      }
+    }
+  }
 }
 
 function PaneTab({ label, active, onSelect, expanded }) {
@@ -3553,13 +3842,15 @@ function HailVersionChip({ ctx, compact = false }) {
   }, [ctx])
   if (!build) return null
   const commit = build.commit_short || (build.commit ? String(build.commit).slice(0, 8) : '')
-  // The house format, exactly: v1.1.2 · 2026-11-11 · d548b101. Abbreviating it made the stamp
-  // impossible to compare with any other plugin's, which is the only thing it is for.
-  const stamp = ['v' + build.version]
-  if (build.commit_date) stamp.push(String(build.commit_date).slice(0, 10))
-  if (commit) stamp.push(String(commit).slice(0, 8))
-  const stampText = stamp.join(' · ')
-  const line = stamp.join(' · ') + (build.dirty ? ' · modified' : '')
+  // Aura's chip, copied deliberately: the release and the day of the commit, short — "v1.0.0-dev ·
+  // 11-13-26". The full timestamp, the hash and the channel stay in the tooltip, because a build
+  // stamp's job is to be comparable with the other plugins' chips at a glance.
+  const day = build.commit_date ? String(build.commit_date).slice(0, 10) : ''
+  const dayShort = /^\d{4}-\d{2}-\d{2}$/.test(day)
+    ? `${day.slice(5, 7)}-${day.slice(8, 10)}-${day.slice(2, 4)}`
+    : day
+  const stampText = ['v' + build.version, dayShort].filter(Boolean).join(' · ')
+  const line = stampText + (build.dirty ? ' · modified' : '')
   const explain = [
     'Hail Hermes ' + build.version,
     build.commit ? 'commit ' + build.commit : 'no commit (installed copy)',
@@ -3568,8 +3859,7 @@ function HailVersionChip({ ctx, compact = false }) {
     build.channel ? 'channel ' + build.channel : '',
     'click to copy'
   ].filter(Boolean).join('\n')
-  const isDev = String(build.version).includes('-')
-  return jsxs('button', {
+  return jsx('button', {
     type: 'button',
     title: explain,
     'aria-label': 'Build ' + line,
@@ -3580,34 +3870,93 @@ function HailVersionChip({ ctx, compact = false }) {
       appearance: 'none',
       display: 'inline-flex',
       alignItems: 'center',
-      gap: '6px',
-      padding: compact ? '1px 7px' : '2px 9px',
+      padding: compact ? '0px 5px' : '1px 7px',
       borderRadius: '999px',
       border: '1px solid ' + stroke,
-      background: 'var(--ui-fill-tertiary, rgba(127,127,127,0.10))',
-      color: build.dirty ? 'var(--ui-severity-warning, #b45309)' : textSecondary,
+      background: 'transparent',
+      color: build.dirty ? 'var(--ui-severity-warning, #b45309)' : 'var(--ui-text-tertiary, #8d887f)',
       fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-      fontSize: '11px',
+      fontSize: compact ? '9px' : '10.5px',
       fontWeight: 500,
-      lineHeight: '16px',
-      letterSpacing: '0.02em',
+      lineHeight: compact ? '13px' : '16px',
+      letterSpacing: 0,
       whiteSpace: 'nowrap',
-      cursor: 'pointer'
+      cursor: 'pointer',
+      maxWidth: compact ? '132px' : 'none',
+      overflow: 'hidden',
+      textOverflow: 'ellipsis'
+    },
+    children: jsx('span', { key: 'text', children: stampText })
+  })
+}
+
+// One row grammar for the status menu. The popover used to mix a 16px bold card, prose lines and
+// lists at different indents; these three constants are the whole layout vocabulary now, so a new row
+// cannot invent a fourth rhythm.
+const MENU_ROW = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '7px 12px' }
+const MENU_LINK = {
+  appearance: 'none', border: 0, background: 'transparent', padding: 0, cursor: 'pointer',
+  font: 'inherit', fontSize: '12px', color: 'var(--ui-accent, #c9954a)', textDecoration: 'none', whiteSpace: 'nowrap'
+}
+const MENU_CODE = {
+  fontVariantNumeric: 'tabular-nums', letterSpacing: '0.14em', fontWeight: 700,
+  fontSize: '14px', color: 'var(--ui-accent, #c9954a)'
+}
+
+// Section heading with an optional value on the right ("Character   Hermes"). Eight circles with no
+// label read as a colour picker; naming the current choice is what makes the row a choice.
+function menuSection(label, value) {
+  return jsxs('div', {
+    style: {
+      display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px',
+      fontSize: '10.5px', letterSpacing: '0.08em', textTransform: 'uppercase', fontWeight: 600,
+      color: 'var(--ui-text-secondary, #b6b1a8)', padding: '11px 12px 3px'
     },
     children: [
-      jsx('span', {
-        key: 'dot',
-        'aria-hidden': 'true',
-        style: {
-          width: '6px', height: '6px', borderRadius: '999px',
-          background: build.dirty
-            ? 'var(--ui-severity-warning, #b45309)'
-            : (isDev ? 'var(--ui-severity-info, #5b8def)' : 'var(--ui-severity-success, #2a8)')
-        }
-      }),
-      jsx('span', { key: 'text', children: stampText })
+      jsx('span', { children: label }),
+      value ? jsx('span', { style: { textTransform: 'none', letterSpacing: 0, color: 'var(--ui-text-primary, #e8e6e1)' }, children: value }) : null
     ]
   })
+}
+
+// Same grammar for every part status: "Hub: running", never a port number in one chip and a verb in
+// the next, which is what made the first draft read as three unrelated things.
+function statusChip(label, state, tone) {
+  const dot = tone === 'good'
+    ? 'var(--ui-severity-success, #5ec27a)'
+    : (tone === 'warn' ? 'var(--ui-severity-warning, #e0a33a)' : 'var(--ui-text-secondary, #b6b1a8)')
+  return jsxs('span', {
+    key: label + state,
+    style: {
+      display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '11.5px',
+      padding: '3px 9px', borderRadius: '999px',
+      border: '1px solid ' + stroke, color: 'var(--ui-text-secondary, #b6b1a8)',
+      background: 'var(--ui-fill-tertiary, rgba(127,127,127,0.10))'
+    },
+    children: [
+      jsx('span', { style: { width: '6px', height: '6px', borderRadius: '999px', background: dot, flex: 'none' } }),
+      jsx('span', { children: label + ' ' }),
+      jsx('b', { style: { fontWeight: 600, color: 'var(--ui-text-primary, #e8e6e1)' }, children: state })
+    ]
+  })
+}
+
+// A watch shows four to six digits; splitting them makes the comparison against the watch face a
+// glance instead of a counting exercise.
+function prettyCode(raw) {
+  const digits = String(raw || '').replace(/\s+/g, '')
+  if (digits.length < 5) return digits
+  const mid = Math.ceil(digits.length / 2)
+  return digits.slice(0, mid) + ' ' + digits.slice(mid)
+}
+
+function faceStyle(selected) {
+  return {
+    width: '32px', height: '32px', borderRadius: '50%', padding: 0, cursor: 'pointer', flex: 'none',
+    border: '2px solid ' + (selected ? 'var(--ui-accent, #c9954a)' : stroke),
+    boxShadow: selected ? '0 0 0 3px var(--ui-fill-secondary, rgba(127,127,127,0.18))' : 'none',
+    background: 'var(--ui-fill-tertiary, rgba(127,127,127,0.12))', overflow: 'hidden'
+  }
 }
 
 function WristStatusChip({ ctx }) {
@@ -3724,7 +4073,51 @@ function WristStatusChip({ ctx }) {
     }
   }
 
-  const devices = Array.isArray(hub?.devices) ? hub.devices : []
+  // Recent sessions, for the "Now" row. Same source the Sessions tab reads, so the row cannot claim a
+  // session that is not in the list one click away.
+  const [sessions, setSessions] = useState([])
+  useEffect(() => {
+    let alive = true
+    const load = () => ctx.rest('/sessions', { timeoutMs: 4000 })
+      .then(res => {
+        if (!alive) return
+        const list = Array.isArray(res?.sessions) ? res.sessions : (Array.isArray(res) ? res : [])
+        setSessions(list)
+      })
+      .catch(() => {})
+    void load()
+    const stop = ctx.setInterval(load, POLL_BASE_MS)
+    return () => { alive = false; stop() }
+  }, [ctx])
+
+  // Character is the one setting worth switching from here: it changes the voice in one click and is
+  // the difference a person notices immediately. Optimistic, and rolled back with words if the save
+  // fails, because a silent revert looks like the click was ignored.
+  async function pickCharacter(id) {
+    if (!ctx || busyKey || !settings || settings.character === id) return
+    const previous = settings.character
+    setSettings(current => ({ ...current, character: id }))
+    setBusyKey('character')
+    setInlineNotice('')
+    try {
+      const res = await ctx.rest('/settings', { method: 'POST', body: { character: id }, timeoutMs: 4000 })
+      if (!res?.ok) throw new Error('save failed')
+    } catch {
+      setSettings(current => ({ ...current, character: previous }))
+      setInlineNotice('Could not switch character — Hermes is busy. Try again in a moment.')
+    } finally {
+      setBusyKey('')
+    }
+  }
+
+  // `sim` entries are the harness's own fake devices; counting them made the menu offer to
+  // manage three devices above a list of two.
+  const devices = (Array.isArray(hub?.devices) ? hub.devices : []).filter(device => device.kind !== 'sim')
+  const linkUp = wristLinkConnected || devices.some(device => device.connected)
+  const watchUp = devices.some(device => device.connected && (device.kind === 'wear' || device.kind === 'watch'))
+  const modelShort = String(settings?.model || '').split('/').pop()
+  const currentCharacter = CHARACTER_OPTIONS.find(ch => ch.id === (settings?.character || 'hermes')) || CHARACTER_OPTIONS[0]
+  const recentSession = sessions[0] || null
   const modeText = describeMode(settings)
 
   return jsxs(Popover, {
@@ -3755,158 +4148,229 @@ function WristStatusChip({ ctx }) {
           ]
         })
       }),
-      jsxs(PopoverContent, {
+            jsxs(PopoverContent, {
         align: 'end',
         side: 'top',
+        // Readability first. This popover is a lite version of the page, not a second product: the
+        // theme's own surface and ink, contrast from size and spacing, and one row grammar for
+        // everything in it. Colour is reserved for state and for the one code a person has to read.
         style: {
-          width: '320px',
+          minWidth: '320px',
+          width: '336px',
           maxWidth: 'calc(100vw - 24px)',
-          maxHeight: '80vh',
+          maxHeight: 'min(78vh, 720px)',
           overflowY: 'auto',
-          padding: '10px',
+          padding: '10px 6px 8px',
           display: 'flex',
           flexDirection: 'column',
-          gap: '8px',
+          gap: '2px',
           fontSize: '12px',
-          color: textPrimary
+          background: 'var(--ui-bg-elevated, var(--card))',
+          color: textPrimary,
+          border: '1px solid ' + stroke,
+          borderRadius: '12px',
+          boxShadow: '0 16px 40px rgba(0,0,0,0.32)'
         },
         children: [
-          jsx('button', { type: 'button', 'aria-label': 'Close', onClick: () => setOpen(false), style: { alignSelf: 'flex-end', cursor: 'pointer', fontSize: '18px' }, children: '×' }),
-          jsx('div', { style: { display: 'flex', justifyContent: 'flex-end', marginTop: '-8px' }, children: jsx(HailVersionChip, { ctx }) }),
           jsxs('div', {
-            style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' },
+            style: { display: 'flex', alignItems: 'center', gap: '8px', padding: '2px 12px 8px' },
             children: [
-              jsxs('div', {
-                style: { display: 'flex', alignItems: 'center', gap: '6px' },
-                children: [
-                  jsx(StatusDot, { tone: live ? 'good' : 'muted' }),
-                  jsx('strong', { children: hub?.running ? t('hubUp') : t('hubDown') })
-                ]
-              }),
-              !hub?.running
-                ? jsx(Button, {
-                  size: 'sm',
-                  variant: 'secondary',
-                  disabled: !!busyKey,
-                  onClick: () => { void handleStartHub() },
-                  children: 'Start hub'
+              // 'Icon only': the words give way to the watch glyph, so the item is spotted without reading.
+              wristSnapshot.settings?.status_icon_only
+                ? jsx('span', { style: { fontSize: '14px', lineHeight: 1 }, children: '⌚' })
+                : jsx('strong', { style: { fontSize: '12.5px', letterSpacing: '0.2px', color: textPrimary }, children: 'Hail Hermes' }),
+              // The shared chip, not a second version renderer: one component means the pane and the
+              // menu cannot drift apart, and test_version_consistency enforces exactly that.
+              jsx(HailVersionChip, { ctx, compact: true }),
+              jsx('button', {
+                type: 'button',
+                'aria-label': 'Close',
+                title: 'Close',
+                onClick: () => setOpen(false),
+                style: {
+                  marginLeft: 'auto', appearance: 'none', border: '1px solid transparent',
+                  background: 'transparent', color: textSecondary, fontSize: '15px', lineHeight: 1,
+                  width: '22px', height: '22px', borderRadius: '6px', cursor: 'pointer'
+                },
+                children: '×'
+              })
+            ]
+          }),
+          // Every part, one grammar, one line where it fits: Hub: running · Desktop: connected ·
+          // Watch: offline · Model: glm-5.3-flash. The first draft mixed a port number, a verb and an
+          // adjective across four chips, which read as three unrelated facts.
+          jsx('div', {
+            style: { display: 'flex', flexWrap: 'wrap', gap: '5px', padding: '0 12px 8px' },
+            children: [
+              statusChip('Hub', hub?.running ? 'running' : 'stopped', hub?.running ? 'good' : 'warn'),
+              statusChip('Desktop', linkUp ? 'connected' : 'not connected', linkUp ? 'good' : 'idle'),
+              statusChip('Watch', watchUp ? 'connected' : 'offline', watchUp ? 'good' : 'idle'),
+              statusChip('Model', modelShort || 'not set', modelShort ? 'good' : 'idle')
+            ]
+          }),
+          // The one action the page is for. Talking needs the pane's socket, so this opens Talk rather
+          // than pretending a popover can hold a microphone.
+          jsx('div', {
+            style: { padding: '0 10px 4px' },
+            children: hub?.running
+              ? jsx(Button, {
+                style: { width: '100%', background: 'var(--ui-fill-secondary, rgba(127,127,127,0.18))', border: '1px solid var(--ui-accent, #c9954a)', color: 'var(--ui-accent, #c9954a)', fontWeight: 600 },
+                onClick: () => { if (openFullWristPane(ctx, 'talk')) setOpen(false) },
+                children: 'Open Talk'
+              })
+              : jsx(Button, {
+                style: { width: '100%', background: 'var(--ui-fill-secondary, rgba(127,127,127,0.18))', border: '1px solid var(--ui-accent, #c9954a)', color: 'var(--ui-accent, #c9954a)', fontWeight: 600 },
+                disabled: !!busyKey,
+                onClick: () => { void handleStartHub() },
+                children: busyKey === 'start' ? 'Starting…' : 'Start the hub'
+              })
+          }),
+          // Anything waiting on the owner outranks everything else in here: it is the only thing with
+          // a deadline. One row per request, code first, verdict buttons second.
+          pending.length
+            ? jsxs('div', {
+              children: [
+                menuSection('Pairing'),
+                jsxs('div', {
+                  style: MENU_ROW,
+                  children: [
+                    jsxs('span', {
+                      children: ['Watch shows ', jsx('span', { style: MENU_CODE, children: prettyCode(pending[0].match_code) })]
+                    }),
+                    jsxs('div', {
+                      style: { display: 'flex', gap: '6px', flex: 'none' },
+                      children: [
+                        jsx(Button, {
+                          size: 'sm',
+                          disabled: !!busyKey,
+                          onClick: () => { void handleDecision('approve', pending[0].request_id || pending[0].match_code) },
+                          children: t('approve')
+                        }),
+                        jsx(Button, {
+                          size: 'sm',
+                          variant: 'secondary',
+                          disabled: !!busyKey,
+                          onClick: () => { void handleDecision('deny', pending[0].request_id || pending[0].match_code) },
+                          children: t('deny')
+                        })
+                      ]
+                    })
+                  ]
+                }),
+                pending.length > 1
+                  ? jsx('div', {
+                    style: { padding: '2px 12px 0' },
+                    children: jsx('button', {
+                      type: 'button',
+                      onClick: () => { if (openFullWristPane(ctx, 'watch')) setOpen(false) },
+                      style: MENU_LINK,
+                      children: `${pending.length - 1} more waiting →`
+                    })
+                  })
+                  : null
+              ]
+            })
+            : null,
+          menuSection('Character', currentCharacter.short),
+          jsx('div', {
+            style: { display: 'flex', gap: '8px', padding: '2px 12px 4px', alignItems: 'center', flexWrap: 'wrap' },
+            children: [
+              ...CHARACTER_OPTIONS.slice(0, 6).map(ch => jsx('button', {
+                key: ch.id,
+                type: 'button',
+                title: ch.label,
+                'aria-pressed': (settings?.character || 'hermes') === ch.id,
+                'aria-label': ch.label,
+                onClick: () => { void pickCharacter(ch.id) },
+                style: faceStyle((settings?.character || 'hermes') === ch.id),
+                children: LOOK_AVATARS[ch.id]
+                  ? jsx('img', {
+                    src: LOOK_AVATARS[ch.id],
+                    alt: '',
+                    style: { width: '100%', height: '100%', borderRadius: '50%', display: 'block', objectFit: 'cover' }
+                  })
+                  : jsx('span', {
+                    style: { display: 'block', width: '100%', height: '100%', borderRadius: '50%', background: 'var(--ui-fill-secondary, rgba(127,127,127,0.3))' }
+                  })
+              })),
+              CHARACTER_OPTIONS.length > 6
+                ? jsx('button', {
+                  type: 'button',
+                  onClick: () => { if (openFullWristPane(ctx, 'character')) setOpen(false) },
+                  style: MENU_LINK,
+                  children: `+${CHARACTER_OPTIONS.length - 6}`
                 })
                 : null
             ]
           }),
-          pending.map(row => jsxs('div', {
-            key: row.request_id,
-            style: { border: `1px solid ${stroke}`, borderRadius: '10px', padding: '16px', fontSize: '16px', fontWeight: 600 },
-            children: [
-              jsx('div', { children: `Your watch wants to connect — does it show ${row.match_code}?` }),
-              jsxs('div', { style: { display: 'flex', gap: '8px', marginTop: '12px' }, children: [
-                jsx(Button, { disabled: !!busyKey, onClick: () => { void handleDecision('approve', row.request_id) }, children: 'Approve' }),
-                jsx(Button, { variant: 'secondary', disabled: !!busyKey, onClick: () => { void handleDecision('deny', row.request_id) }, children: 'No' })
-              ] })
-            ]
-          })),
-          inlineNotice
-            ? jsx('div', { role: 'status', style: { color: textSecondary, fontSize: '11px' }, children: inlineNotice })
-            : null,
-          jsx(Button, {
-            size: 'sm',
-            variant: view === 'settings' ? 'primary' : 'ghost',
-            onClick: () => {
-              const next = view === 'settings' ? 'summary' : 'settings'
-              setView(next)
-              try { ctx.storage.set('last-view', next) } catch { /* storage is optional */ }
-            },
-            children: view === 'settings' ? 'Back' : 'Settings'
-          }),
-          view === 'settings'
-            ? jsx(WristSettingsView, {
-              ctx,
-              hub,
-              pending,
-              settings,
-              onSettingsChange: setSettings,
-              onRefreshHub: loadSummary,
-              onApprove: id => handleDecision('approve', id),
-              onDeny: id => handleDecision('deny', id)
+          menuSection('Now'),
+          recentSession
+            ? jsxs('div', {
+              style: MENU_ROW,
+              children: [
+                jsx('span', {
+                  style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+                  children: recentSession.title || recentSession.id
+                }),
+                jsx('button', {
+                  type: 'button',
+                  onClick: () => { if (openFullWristPane(ctx, 'sessions')) setOpen(false) },
+                  style: MENU_LINK,
+                  children: 'Continue →'
+                })
+              ]
+            })
+            : jsx('div', { style: { ...MENU_ROW, color: textSecondary }, children: 'No session yet' }),
+          menuSection('Devices'),
+          devices.length === 0
+            ? jsx('div', { style: { ...MENU_ROW, color: textSecondary }, children: 'Nothing paired yet' })
+            : devices.slice(0, 2).map(dev => jsxs('div', {
+              key: dev.device_id || dev.name,
+              style: MENU_ROW,
+              children: [
+                // A desktop row is this computer's own pane, not a separate product. Calling it
+                // "Hail Hermes Desktop · offline" read like the app was down when all it meant was that
+                // the page was not open.
+                jsx('span', { children: dev.kind === 'desktop' ? 'This computer (pane)' : (dev.name || dev.device_id) }),
+                jsx('span', {
+                  style: { fontSize: '11.5px', color: textSecondary, whiteSpace: 'nowrap' },
+                  children: deviceStateLabel(dev, Date.now())
+                })
+              ]
+            })),
+          devices.length > 2
+            ? jsx('div', {
+              style: { padding: '2px 12px 0' },
+              children: jsx('button', {
+                type: 'button',
+                onClick: () => { if (openFullWristPane(ctx, 'watch')) setOpen(false) },
+                style: MENU_LINK,
+                children: 'Manage devices →'
+              })
             })
             : null,
+          inlineNotice
+            ? jsx('div', { role: 'status', style: { color: textSecondary, fontSize: '11px', padding: '6px 12px 0' }, children: inlineNotice })
+            : null,
           jsxs('div', {
-            style: { color: textSecondary },
-            children: ['Mode: ', jsx('strong', { style: { color: textPrimary }, children: modeText })]
-          }),
-          jsxs('div', {
-            children: [
-              jsx('div', { style: { fontWeight: 600, marginBottom: '4px' }, children: 'Paired devices' }),
-              devices.length === 0
-                ? jsx('div', { style: { color: textSecondary }, children: 'No paired devices.' })
-                : jsx('ul', {
-                  style: { listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '4px' },
-                  children: devices.map(dev => jsxs('li', {
-                    key: dev.device_id || dev.name,
-                    style: { display: 'flex', justifyContent: 'space-between', color: textPrimary },
-                    children: [
-                      jsx('span', { children: dev.name || dev.device_id }),
-                      jsx('span', { style: { color: textSecondary }, children: dev.kind || 'watch' })
-                    ]
-                  }))
-                })
-            ]
-          }),
-          jsxs('div', {
-            children: [
-              jsx('div', { style: { fontWeight: 600, marginBottom: '4px' }, children: t('pendingTitle') }),
-              pending.length === 0
-                ? jsx('div', { style: { color: textSecondary }, children: t('noPending') })
-                : jsx('ul', {
-                  style: { listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '6px' },
-                  children: pending.map(row => {
-                    const id = row.request_id || row.match_code
-                    return jsxs('li', {
-                      key: id || row.device_id,
-                      style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' },
-                      children: [
-                        jsx('span', { children: row.name || row.device_id }),
-                        jsxs('div', {
-                          style: { display: 'flex', gap: '4px' },
-                          children: [
-                            jsx(Button, {
-                              size: 'sm',
-                              disabled: !!busyKey,
-                              onClick: () => { void handleDecision('approve', id) },
-                              children: t('approve')
-                            }),
-                            jsx(Button, {
-                              size: 'sm',
-                              variant: 'secondary',
-                              disabled: !!busyKey,
-                              onClick: () => { void handleDecision('deny', id) },
-                              children: t('deny')
-                            })
-                          ]
-                        })
-                      ]
-                    })
-                  })
-                })
-            ]
-          }),
-          jsx('button', {
-            type: 'button',
-            onClick: () => {
-              if (openFullWristPane(ctx)) setOpen(false)
-              else setInlineNotice('Open big is unavailable on this version of Hermes Desktop.')
-            },
             style: {
-              alignSelf: 'flex-start',
-              background: 'none',
-              border: 0,
-              padding: 0,
-              color: 'var(--ui-accent, inherit)',
-              fontSize: '12px',
-              textDecoration: 'underline',
-              cursor: 'pointer'
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px',
+              padding: '10px 12px 2px', marginTop: '6px', borderTop: '1px solid ' + stroke
             },
-            children: 'Open big'
+            children: [
+              jsx('button', {
+                type: 'button',
+                onClick: () => { if (openFullWristPane(ctx, 'talk')) setOpen(false) },
+                style: MENU_LINK,
+                children: 'Open full pane →'
+              }),
+              jsx('button', {
+                type: 'button',
+                onClick: () => { if (openFullWristPane(ctx, 'settings')) setOpen(false) },
+                style: MENU_LINK,
+                children: 'Settings'
+              })
+            ]
           })
         ]
       })

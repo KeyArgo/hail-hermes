@@ -1,0 +1,44 @@
+name: apk
+
+# On demand only. Both previous lanes (`Android`, `WearOS`) failed in 18 seconds because
+# `android-actions/setup-android` asked for the `tools` package, which Google removed — so they were
+# reporting a broken build that had never compiled anything. Until this lane is proven green it must
+# not sit on `main` pretending to be a gate; trigger it from the Actions tab when you want an APK.
+
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: "Gradle task to run"
+        required: false
+        default: ":app:assembleDebug"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          # Explicit, and current: no `tools`, no `platform-tools` guesswork.
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+      # The wrapper jar is not committed: it is a compiled binary nobody can review. Generate it here
+      # from a known Gradle distribution instead (review #154028, item 1).
+      - name: Generate the Gradle wrapper
+        working-directory: wear
+        run: gradle wrapper --gradle-version 8.7 --distribution-type bin
+      - name: Build
+        working-directory: wear
+        run: ./gradlew ${{ inputs.variant || ':app:assembleDebug' }} --no-daemon
+      - name: Keep the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: hail-hermes-wear-apk
+          path: wear/app/build/outputs/apk/**/*.apk
+          if-no-files-found: warn

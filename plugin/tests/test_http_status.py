@@ -35,10 +35,22 @@ async def test_status_is_loopback_only_and_redacted(state_dir, monkeypatch):
     assert calls == [store.paired]
     data = json.loads(response.body)
     assert response.status_code == 200
-    assert response.headers['Access-Control-Allow-Origin'] == '*'
-    assert set(data) == {'running', 'version', 'mode', 'character', 'devices', 'pending'}
+    # A wildcard made the status endpoint readable by any page on the machine; the pane reaches it
+    # through the dashboard API instead (#154028, item 4).
+    assert 'Access-Control-Allow-Origin' not in response.headers
+    # ws_url belongs here: the pane needs an address to connect to, and it must not have to reach
+    # past the dashboard API to get one.
+    assert set(data) == {'running', 'version', 'mode', 'character', 'devices', 'pending', 'ws_url'}
+    assert data['ws_url'].endswith('/pocket')
     assert data['devices'] == [{'name': 'Watch', 'kind': 'watch', 'connected': False, 'last_seen': None}]
     assert token not in response.body and 'secret-id' not in response.body and 'token' not in response.body
+
+
+def test_null_origin_is_refused():
+    # `Origin: null` is a sandboxed iframe or a file:// page: it must not be able to drive a device.
+    from hail_hermes.hub import _allowed_device_origin
+
+    assert _allowed_device_origin('null') is False
 
 
 async def test_status_reports_only_public_pending_fields(state_dir, monkeypatch):

@@ -121,12 +121,19 @@ def resolve_memory_path(
     state_dir: str | Path | None = None,
     memory_path: str | Path | None = None,
 ) -> Path:
-    """Resolve the active Hermes ``MEMORY.md`` path from settings or ``HERMES_HOME``."""
+    """The plugin's own memory file, not Hermes' ``MEMORY.md``.
+
+    Appending to core's memory file bypassed its entry format and safety scan (#154028). Quick mode
+    keeps the facts it was told here instead, and reads them back from the same place.
+    """
+    from . import plugin_memory
+
     if memory_path:
         return Path(memory_path).expanduser()
     configured = str(read_settings(state_dir).get("memory_path") or "").strip()
     if configured:
         return Path(configured).expanduser()
+    return plugin_memory.facts_path(state_dir)
     env_home = os.environ.get("HERMES_HOME", "").strip()
     base = Path("~/.hermes").expanduser()
     if not env_home:
@@ -147,10 +154,23 @@ def append_memory(
     state_dir: str | Path | None = None,
     memory_path: str | Path | None = None,
 ) -> Path:
-    """Append ``- <fact>`` (capped at 300 chars) to ``MEMORY.md`` under an exclusive lock."""
+    """Append a remembered fact under an exclusive lock.
+
+    Default target is the plugin's own `quick-memory.md`; an explicitly configured `memory_path` (or an
+    argument) is still honoured, because that is the user's deliberate choice. Core's `MEMORY.md` is
+    never the default: writing raw lines into it skipped core's entry format and safety scan
+    (#154028, item 3).
+    """
+    from . import plugin_memory
+
     cleaned = " ".join(fact.strip().split())[:MAX_MEMORY_FACT_CHARS].strip()
     if not cleaned:
         raise ValueError("memory fact must not be empty")
+
+    configured = str(read_settings(state_dir).get("memory_path") or "").strip()
+    if memory_path is None and not configured:
+        return plugin_memory.append_fact(state_dir, fact)
+
     target = resolve_memory_path(state_dir=state_dir, memory_path=memory_path)
     target.parent.mkdir(parents=True, exist_ok=True)
     with open(target, "a+", encoding="utf-8") as fh:
@@ -325,6 +345,13 @@ class QuickAgent:
         parts: list[str] = []
         if self._soul_text:
             parts.append(self._soul_text)
+        # Every persona answers the question first. A wrist is a bad place to be introduced to somebody:
+        # the owner asked for personas that cut to the chase, with the voice still theirs.
+        parts.append(
+            "Answer what was asked, immediately and in the character's voice. Never introduce yourself, "
+            "never describe what you are or what you can do unless asked, and never open with a greeting. "
+            "One short answer, as if continuing a conversation that is already under way."
+        )
         parts.append(base_rules)
         if self._memory_text:
             parts.append(f"Memory (MEMORY.md):\n{self._memory_text}")

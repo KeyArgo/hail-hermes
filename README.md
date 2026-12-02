@@ -2,21 +2,23 @@
 
 **Talk to your Hermes agent out loud — in the desktop panel, or from a watch it pairs with in four digits.**
 
-[![release](https://img.shields.io/github/v/release/KeyArgo/hail-hermes)](https://github.com/KeyArgo/hail-hermes/releases/latest)
+[![checks](https://github.com/inovinlabs/hail-hermes/actions/workflows/checks.yml/badge.svg)](https://github.com/inovinlabs/hail-hermes/actions/workflows/checks.yml)
 ![tests](https://img.shields.io/badge/tests-403%20passing-brightgreen)
+![pane harness](https://img.shields.io/badge/pane%20harness-32%20checks-brightgreen)
 ![version](https://img.shields.io/badge/version-1.0.0-blue)
 ![licence](https://img.shields.io/badge/licence-MIT-green)
-![platform](https://img.shields.io/badge/desktop%20%7C%20Wear%20OS-4.6%2B-informational)
-[![stars](https://img.shields.io/github/stars/KeyArgo/hail-hermes?style=social)](https://github.com/KeyArgo/hail-hermes/stargazers)
+![python](https://img.shields.io/badge/python-3.10%20%C2%B7%203.13-informational)
+![platform](https://img.shields.io/badge/desktop%20%2B%20Wear%20OS-plugin%20%2B%20apk-8a63d2)
+![credential reads](https://img.shields.io/badge/credential%20files-read%3A%20none-blueviolet)
 
-<p align="center"><img src="assets/screenshots/watch-ready.png" width="300" alt="Hail Hermes on a Galaxy Watch, ready to talk"/> <img src="assets/screenshots/watch-speaking.png" width="300" alt="Hail Hermes answering out loud on the watch"/></p>
+![Hail Hermes answering out loud in the desktop panel](assets/screenshots/01-talk.png)
 
-Hail Hermes is a Hermes Agent plugin: a hub, a desktop panel, and phone/watch clients, so your
-self-hosted agent gets a voice, a face, proactive nudges, and device sensors as agent tools. **The
-panel is the product and needs no hardware**; the watch is the extension you pair later.
+Hail Hermes is a Hermes Agent plugin: a hub, a desktop panel, and an Android watch app, so your
+self-hosted agent gets a voice, a face, scheduled nudges, and the wrist's battery as an agent tool.
+**The panel is the product and needs no hardware**; the watch is the extension you pair later.
 
 ```bash
-hermes plugins install KeyArgo/hail-hermes --yes-deps --enable
+hermes plugins install inovinlabs/hail-hermes --yes-deps --enable
 ```
 
 Then restart Hermes Desktop and click **Hail Hermes** in the left rail — the plugin is a page in the
@@ -34,18 +36,54 @@ flags it). Local network only: the watch finds this computer on the same Wi-Fi.
 - **Voice that is honest about itself.** The reply is spoken; the face moves only while audio is
   actually playing. Kill the hub mid-sentence and both stop on the same frame.
 - **The agent starts the conversation.** Scheduled nudges reach you: "You said you'd reply to Sam by
-  Friday. It's Thursday."
+  Friday. It's Thursday." Set one in a line — `hermes hail nudge add "Reply to Sam" --at 9am --days
+  mon,thu` — and the hub delivers it to a connected watch with no model call, so it cannot be late for
+  a reason that needs a network.
 - **Sessions on the wrist.** "Continue the project I started on Tuesday" resolves to a real folder,
   not a new chat.
 - **Any model, including local.** Hermes subscription, LM Studio, Ollama, vLLM — switch live, and the
   panel's header says which one is answering.
 - **A weather fast path** that answers "will it rain?" in about three seconds without a model round
   trip.
-- **Built to be checked, not believed.** 373 tests passed in the recorded suites (plugin + simulator,
-  1 skipped), 30 more for the face generator, a simulator that needs no hardware, a headless harness
-  that clicks every control, and a static-analysis gate that fails the build on new findings. The panel header names the
-  build it is running, read from the hub itself — so the number you see is the number that answers.
+- **Built to be checked, not believed.** 403 tests pass (1 skipped) in the plugin suite, 30 more cover
+  the mascot frame generator in `tools/facesmith`, a headless harness clicks every control in the pane,
+  `tools/audit_watch.py` exercises 18 protocol checks against a live hub as a real device would,
+  `tools/audit_voice.py` sends a real WAV and prints the transcript, and a static-analysis gate fails
+  the build on new findings. The panel header names the build it is running, read from the hub itself —
+  so the number you see is the number that answers.
 
+
+## In the panel
+
+Four surfaces, not four tabs of the same list. Every image below is rendered from the bundle that
+ships, by [tools/pane_shot](tools/pane_shot) — the real plugin code in a real browser, with the host's
+window chrome left out because that part is Hermes', not ours.
+
+| **Talk** — the reply is spoken, the face moves only while audio plays | **Character** — eight faces, one voice, saved to your profile |
+|---|---|
+| ![Talk](assets/screenshots/01-talk.png) | ![Character](assets/screenshots/03-character.png) |
+
+| **Sessions** — a session is a folder on disk, not a new chat | **Settings** — the model list, readable and searchable |
+|---|---|
+| ![Sessions](assets/screenshots/02-sessions.png) | ![Settings](assets/screenshots/04-settings.png) |
+
+## Why not just a watch app?
+
+A standalone watch client makes the watch the product and your computer a server it talks to. Hail
+Hermes is the other way round: the plugin is the product, and the watch is one more surface of it.
+
+| | A standalone watch app | Hail Hermes |
+|---|---|---|
+| To get started | a tunnel or VPN, ACL edits, a speech engine, a sidecar daemon | install the plugin, start the hub, type four digits |
+| Where you work | a 480-pixel circle | a full page in the desktop app, with the watch as the second screen |
+| What the watch holds | whatever it needs to reach your machine | a pairing token, and nothing else |
+| When it breaks | a chain of services to inspect | one status row that names the piece that is wrong |
+
+The trade cuts both ways, and it is deliberate: a watch-first client can do things this does not —
+streaming markdown on the glass, on-device speech, a tailnet-only transport. We chose one thing
+installed, one page to work in, and the watch as the part you carry. Markdown rendering, an
+on-device wake word and optional tailnet transport are on the roadmap; what you get today is four
+digits, a button, and a panel that tells you the truth when something is wrong.
 
 ## What's in the panel
 

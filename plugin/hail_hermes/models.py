@@ -269,4 +269,10 @@ def preset_options(selected: Any, available: list[dict[str, str]]) -> list[dict[
             out.append(model)
         if len(out) >= 5:
             break
+    if not out:
+        # Nobody curated presets, which is the default state of every fresh install — and the watch
+        # was then handed an empty list, so "pick any model" offered nothing at all. Fall back to what
+        # this machine can see, five at most, with the configured default first (available_models
+        # already orders it that way). Curated presets still win whenever they exist.
+        out = list(available[:5])
     return out

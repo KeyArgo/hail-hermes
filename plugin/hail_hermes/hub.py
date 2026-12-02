@@ -344,6 +344,9 @@ class _TurnFailure(Exception):
         super().__init__(code)
 
 
+SETTINGS_PUSH_TIMEOUT = 2.0  # seconds per device
+
+
 class PocketHub:
     def __init__(
         self,
@@ -361,6 +364,7 @@ class PocketHub:
         self.store = store or Store()
         self.config = config or HubConfig()
         self.sessions: dict[str, Session] = {}
+        self._nudge_task: asyncio.Task | None = None
         self.pending: dict[str, PendingPair] = {}
         # Pairing requests that are no longer pending, newest last, with why they went
         # away. Lets an approve of a stale code answer with a sentence instead of a
@@ -411,6 +415,9 @@ class PocketHub:
         if self.config.warm_voice:
             self._warm_task = asyncio.create_task(self._warm_voice())
             self._brief_warm_task = asyncio.create_task(self._warm_brief_audio())
+        # Scheduled nudges run regardless of warm_voice: they are the only feature that fires without
+        # anyone asking, so they must not depend on a voice-loader setting.
+        self._nudge_task = asyncio.create_task(self._nudge_loop())
         return self
 
     async def _warm_brief_audio(self) -> None:
@@ -472,6 +479,11 @@ class PocketHub:
     async def stop(self) -> None:
         remove_settings_listener(self._on_settings_updated)
         self._stopping = True
+        if self._nudge_task is not None:
+            self._nudge_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._nudge_task
+            self._nudge_task = None
         # Clear the live marker FIRST: between closing the listening socket and clearing it,
         # a /status read or the pane's poll could still see a hub that is already dying and
         # try to connect to a closing port.
@@ -489,6 +501,35 @@ class PocketHub:
             await self._server.wait_closed()
             self._server = None
         self.store.clear_live()
+
+    async def _nudge_loop(self) -> None:
+        """Deliver scheduled nudges: one notification per due nudge, to devices that can push.
+
+        This is the claim the README made before the code existed. It stays deliberately dumb — no
+        model call, no network — so it cannot be the reason a nudge is late.
+        """
+        from datetime import datetime
+
+        from . import nudges as nudges_api
+
+        while True:
+            try:
+                rows = nudges_api.load(self.store.dir)
+                if rows:
+                    fired = nudges_api.due(rows, datetime.now())
+                    if fired:
+                        delivered = 0
+                        for sess in list(self.sessions.values()):
+                            if not (sess.device.caps or {}).get("push"):
+                                continue
+                            for nudge in fired:
+                                await self._send(sess.ws, P.msg("notify", title="Hail Hermes", body=nudge["text"]))
+                                delivered += 1
+                        nudges_api.mark_fired(self.store.dir, fired, datetime.now())
+                        log.info("nudges: %d due, %d deliveries", len(fired), delivered)
+            except Exception:
+                log.warning("nudge tick failed", exc_info=True)
+            await asyncio.sleep(30)
 
     async def serve_forever(self) -> None:
         await self.start()
@@ -548,12 +589,16 @@ class PocketHub:
                        for p in self.pending.values()
                        if p.deadline > now and p.ws.state is State.OPEN]
             body = json.dumps({"running": True, "version": __version__,
+                               # The socket address belongs in the payload: the pane used to synthesise it
+                               # from a raw fetch to this endpoint, and when that fetch was removed (the
+                               # wildcard CORS it required) the pane had no address left to connect to and
+                               # sat there saying "not connected".
+                               "ws_url": self.url,
                                "mode": "quick" if self.quick_agent is not None else "session",
                                "character": getattr(self, "_last_character", "hermes"),
                                "devices": devices, "pending": pending})
             response = conn.respond(200, body)
             response.headers["Content-Type"] = "application/json"
-            response.headers["Access-Control-Allow-Origin"] = "*"
             response.headers["Cache-Control"] = "no-store"
             return response
         if path == self.config.path:
@@ -675,6 +720,8 @@ class PocketHub:
         self.sessions[device.device_id] = sess
         if old is not None:
             self._detach_turn(old)
+            log.info("device %s replaced: a newer connection arrived, closing the older socket",
+                     device.device_id)
             asyncio.create_task(old.ws.close(P.CLOSE_REPLACED, "replaced by a newer connection"))
         await self._send(ws, P.msg("welcome", device_id=device.device_id, state=sess.screen,
                                    mascot_hash=self.config.mascot_hash))
@@ -1003,12 +1050,19 @@ class PocketHub:
         ws = sess.ws
         max_audio = int(self.config.max_audio_seconds * P.SAMPLE_RATE * 2)
         while True:
+            # A desktop pane is quiet while somebody reads, which is not the same as a watch that walked
+            # out of range: it gets a longer grace before being treated as gone.
+            grace = self.config.idle_timeout * 3 if getattr(sess.device, "kind", "") == "desktop" else self.config.idle_timeout
             try:
-                raw = await asyncio.wait_for(ws.recv(), self.config.idle_timeout)
+                raw = await asyncio.wait_for(ws.recv(), grace)
             except asyncio.TimeoutError:
-                log.info("device %s silent >%ss; dropping", sess.device.device_id, self.config.idle_timeout)
+                log.info("device %s silent >%ss; dropping", sess.device.device_id, int(grace))
                 await ws.close(P.CLOSE_IDLE, "idle timeout")
                 return
+            except ConnectionClosed as exc:
+                log.info("device %s socket closed code=%s reason=%r",
+                         sess.device.device_id, getattr(exc, "code", None), getattr(exc, "reason", ""))
+                raise
             sess.last_seen = time.time()
             if isinstance(raw, bytes):
                 if len(raw) % 2:
@@ -1111,21 +1165,47 @@ class PocketHub:
         return models_api.preset_options(saved.get("watch_model_presets"), available)
 
     def _watch_settings_payload(self) -> dict[str, object]:
+        """Everything the watch needs to mirror the desktop, built from WATCH_SETTINGS_FIELDS.
+
+        Built from the declared list rather than hand-written keys, so adding a setting to
+        `settings.py` cannot leave the wrist out of date without a test failing.
+        """
+        from .settings import WATCH_SETTINGS_FIELDS
+
         saved = read_settings(self.store.dir)
         can_change = saved.get("watch_can_change")
         can_change = can_change if isinstance(can_change, dict) else {}
-        return {
+        payload: dict[str, object] = {
             "can_change": {k: bool(can_change.get(k, True)) for k in ("character", "voice", "model", "session", "speak")},
-            "character": saved.get("character", ""),
-            "voice_hermes": saved.get("voice_hermes", ""),
-            "voice_nous": saved.get("voice_nous", ""),
-            "model": saved.get("model", ""),
-            "provider": saved.get("provider", ""),
-            "voice_session": saved.get("voice_session", "new"),
-            "pinned_session_id": saved.get("pinned_session_id", ""),
             "presets": self._watch_presets(),
             "rev": int(time.time()),
         }
+        for field in WATCH_SETTINGS_FIELDS:
+            payload[field] = saved.get(field)
+        return payload
+
+    async def _broadcast_settings(self, reason: str = "changed", skip=None) -> int:
+        """Push the current settings to every connected device. Returns how many were told.
+
+        The watch used to learn settings only when it asked, so a change made on the desktop could sit
+        unseen until the watch happened to reconnect. Settings are pushed now, on change and on connect.
+        """
+        payload = self._watch_settings_payload()
+        sent = 0
+        for sess in list(getattr(self, "sessions", {}).values()):
+            if skip is not None and sess is skip:
+                continue  # the device that made the change already has it
+            try:
+                # Bounded: a watch that went to sleep without closing its socket would otherwise hold
+                # the whole push open until the control call timed out.
+                await asyncio.wait_for(
+                    self._send(sess.ws, P.msg("settings", reason=reason, **payload)),
+                    timeout=SETTINGS_PUSH_TIMEOUT,
+                )
+                sent += 1
+            except Exception:  # noqa: BLE001 - one dead or sleeping socket must not stop the others
+                continue
+        return sent
 
     async def _handle_get_settings(self, sess: Session, message: dict[str, Any]) -> None:
         await self._send(sess.ws, P.msg("settings", req=message.get("req"), **self._watch_settings_payload()))
@@ -1208,6 +1288,8 @@ class PocketHub:
         if patch:
             try:
                 update_settings(self.store.dir, patch)
+                # Everyone except the watch that just changed it: that one gets settings_changed.
+                await self._broadcast_settings("watch", skip=sess)
             except ValueError:
                 # A value the settings layer rejects must come back as a named error, or the
                 # watch waits forever for a reply that never comes.
@@ -1739,6 +1821,8 @@ class PocketHub:
             sess.voice_session_started = False
             self.store.set_device_mode(sess.device.device_id, "quick")
             await self._send_mode_and_slots(sess, mode_override="quick")
+            # Sent right after connecting: the watch should not have to ask to be up to date.
+            await self._send(sess.ws, P.msg("settings", reason="connect", **self._watch_settings_payload()))
             return "Switched to Quick ask."
 
         if cleaned in (
@@ -1835,7 +1919,8 @@ class PocketHub:
             fact = rest.strip(" \t\r\n.!?;,\"'")
             fact = " ".join(fact.split())[:300].strip()
             if fact:
-                append_memory(fact, state_dir=self.store.dir)
+                from .plugin_memory import append_fact as _append_fact
+                _append_fact(self.store.dir, fact)
                 return "Got it, I'll remember that."
 
         return None
@@ -2559,6 +2644,8 @@ class PocketHub:
             "pair_deny": lambda a: self._pair_decide(a, "deny"),
             "revoke": lambda a: self._revoke(a.get("device_id")),
             "reload_settings": lambda a: self._reload_settings(),
+            # Force a full settings push to every connected device (pane button, CLI).
+            "settings_push": lambda a: self._broadcast_settings("requested"),
             "sessions": lambda a: self._fetch_sessions(limit=int(a.get("limit", 30))),
         }
         with contextlib.suppress(ConnectionClosed):
@@ -2590,8 +2677,8 @@ class PocketHub:
 
 
 def _allowed_device_origin(origin: str) -> bool:
-    if origin == "null":
-        return True
+    # No exemption for `Origin: null`: that is a sandboxed iframe or a file:// page, and neither should
+    # be able to drive a paired device.
     try:
         parsed = urlsplit(origin)
         if parsed.scheme in ("http", "https"):

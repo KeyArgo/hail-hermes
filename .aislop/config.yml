@@ -1,0 +1,27 @@
+version: 1
+
+# Directories the walker keeps out of the scan. `tools/` is a dev-only harness (jsdom pane check,
+# stub server, stress scripts) — it is not shipped, and its console output is the point of the tool.
+# `desktop/plugin.js` is a byte-identical copy of plugin/hail_hermes/desktop/plugin.js, required
+# because Hermes Desktop loads the pane from `desktop/plugin.js` and refuses relative re-exports.
+# Scanning both counts every finding twice; a test asserts the copies are identical.
+exclude: [node_modules, .git, dist, build, coverage, tools, "desktop/plugin.js"]
+
+# Packages the runtime supplies instead of the manifest. aislop reads only the repo-root manifest and
+# this package lives one level down in `plugin/`, so it cannot see the dependency list at all.
+# Declaring these here is a statement of fact, not a suppressed finding.
+imports:
+  provided:
+    - hermes_cli
+    - fastapi
+    - react
+    - tools  # a local directory on sys.path in hermes_voice.py / audio.py, not a package
+    - agent  # Hermes's own `agent.auxiliary_client`, imported lazily from quick.py
+
+# The gate is "no new findings", not "no findings": this repo's remaining debt is mostly policy
+# (narrative comments, chained dict-gets, dispatch chains), which the owner declined to refactor.
+# `aislop baseline write` records what is accepted today; CI then fails only on what appears after.
+ci:
+  failBelow: 0
+  format: json
+  baseline: .aislop/ci-baseline.json

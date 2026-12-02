@@ -88,29 +88,48 @@ def _at_release_tag(declared: str) -> bool:
 
 
 def as_dict() -> dict:
-    """Everything a status line, a bug report or a support question needs."""
+    """Everything a status line, a bug report or a support question needs.
+
+    **One source for both fields.** ``BUILD_INFO.json`` is a snapshot taken at build time; on a
+    checkout it goes stale the moment anyone commits, while the version below is computed live from
+    ``git rev-list --count``. Resolving each field independently is how the chip came to print
+    ``1.0.0-dev.349`` beside a commit two revisions old — a version from one build and a hash from
+    another. So: if live git answers and disagrees with the stamp, git wins for the hash as well,
+    and the pair stays truthful. An installed copy with no ``.git`` still falls back to the stamp,
+    which is exactly what it exists for.
+    """
     build = _find_build_info()
-    commit = build.get("commit") or _git("rev-parse", "HEAD")
-    dirty = build.get("dirty")
+    live_commit = _git("rev-parse", "HEAD")
+    if live_commit and build.get("commit") and live_commit != build.get("commit"):
+        commit = live_commit
+        commit_date = _git("log", "-1", "--format=%cI")
+        source = "git"
+    elif build.get("commit"):
+        commit = build["commit"]
+        commit_date = build.get("commit_date") or ""
+        source = "build_info"
+    else:
+        commit = live_commit
+        commit_date = _git("log", "-1", "--format=%cI")
+        source = "git" if commit else "manifest"
+    dirty = build.get("dirty") if source == "build_info" else None
     if dirty is None:
         status = _git("status", "--porcelain")
         dirty = bool(status)
-    # Until vX.Y.Z is tagged, every build reads X.Y.Z-dev.N (N = commit count). Two builds must
-    # never carry the same version, or the chip cannot answer "which code is running".
+    # The manifest is the version. Aura does exactly this: a declared "1.1.0-dev" reads back as
+    # "1.1.0-dev" everywhere, and the commit hash beside it identifies the build. Our old
+    # X.Y.Z-dev.<commit count> was worse than no counter: a checkout reported dev.339 while an
+    # installed copy — a shallow clone with one commit — reported dev.1 for the same code.
     declared = str(build.get("version") or _declared_version() or "unknown")
-    if declared != "unknown" and "-dev." not in declared and not _at_release_tag(declared):
-        revision = _dev_revision()
-        if revision:
-            declared = f"{declared}-dev.{revision}"
     return {
         "version": declared,
         "commit": commit or "",
         "commit_short": (commit or "")[:8],
-        "commit_date": build.get("commit_date") or _git("log", "-1", "--format=%cI"),
+        "commit_date": commit_date,
         "built_at": build.get("built_at", ""),
-        "channel": build.get("channel") or ("dev" if "-dev." in declared else "release"),
+        "channel": build.get("channel") or ("dev" if "-dev" in declared else "release"),
         "dirty": bool(dirty),
-        "source": "build_info" if build else ("git" if commit else "manifest"),
+        "source": source,
     }
 
 

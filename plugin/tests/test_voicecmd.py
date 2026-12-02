@@ -172,7 +172,8 @@ async def test_remember_voice_command_and_memory_append_lock(state_dir, tmp_path
     initial_ino = mem_file.stat().st_ino
 
     monkeypatch.setenv("HERMES_HOME", str(tmp_path / "profiles" / "work"))
-    assert resolve_memory_path(state_dir) == mem_file
+    # Facts go to the plugin's own file now; core's MEMORY.md is not the default target (#154028).
+    assert resolve_memory_path(state_dir) == state_dir / "quick-memory.md"
 
     lock_calls: list[tuple[int, int]] = []
     real_lock = filelock.lock
@@ -198,14 +199,17 @@ async def test_remember_voice_command_and_memory_append_lock(state_dir, tmp_path
             await c.send("text", text=f"Remember {long_fact}")
             await c.until(is_type("state", screen="idle"))
 
-    # File was appended in place (same inode, existing content preserved, 300-char cap)
+    # Core's MEMORY.md is untouched, byte for byte. Writing raw lines into it skipped core's entry
+    # format and safety scan, which is what the review asked us to stop (#154028, item 3).
+    assert mem_file.read_text(encoding="utf-8") == initial
     assert mem_file.stat().st_ino == initial_ino
+
+    # The facts land in the plugin's own file instead, under the same lock, capped at 300 chars.
     assert lock_calls
-    content = mem_file.read_text(encoding="utf-8")
-    assert content.startswith(initial)
-    lines = content.strip().splitlines()
-    assert lines[2] == "- I prefer dark mode"
-    assert lines[3] == f"- {'x' * 300}"
+    facts = (state_dir / "quick-memory.md").read_text(encoding="utf-8")
+    lines = [line for line in facts.splitlines() if line.startswith("- ")]
+    assert lines[0] == "- I prefer dark mode"
+    assert lines[1] == f"- {'x' * 300}"
 
 
 def test_quick_agent_prompt_includes_memories_and_reloads_on_mtime(state_dir, tmp_path):

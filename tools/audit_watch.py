@@ -262,7 +262,10 @@ async def main() -> None:
         dev.clear()
         await dev.send(type="recap", session_id=rows[0].get("id") or rows[0].get("session_id"))
         recap = await dev.wait_for("recap", 40)
-        record(bool(recap), "recap", str(recap.get("text", ""))[:100] if recap else "no recap message")
+        # A recap that arrives with no words is not a recap: the first version of this check passed on
+        # an empty string because it read "text" while the hub sends "line".
+        line = str((recap or {}).get("line") or (recap or {}).get("text") or "")
+        record(bool(recap) and bool(line.strip()), "recap", line[:100] or "empty recap line")
 
     dev.clear()
     await dev.send(type="set_setting", key="character", value="hermes")

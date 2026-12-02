@@ -131,6 +131,44 @@ def _hub_argv(
     return [sys.executable, "-c", bootstrap, str(plugin_dir), str(directory), "1" if _lan else "0"]
 
 
+def _hermes_source_root() -> Path | None:
+    """The Hermes source tree this process runs from, if any.
+
+    Inside the gateway ``hermes_cli`` is already imported; Hermes Desktop also
+    names the tree in ``HERMES_DESKTOP_HERMES_ROOT``.
+    """
+    module = sys.modules.get("hermes_cli")
+    origin = getattr(module, "__file__", None) if module is not None else None
+    candidates = []
+    if origin:
+        candidates.append(Path(origin).resolve().parent.parent)
+    env_root = os.environ.get("HERMES_DESKTOP_HERMES_ROOT")
+    if env_root:
+        candidates.append(Path(env_root))
+    for root in candidates:
+        if (root / "hermes_cli" / "main.py").is_file():
+            return root
+    return None
+
+
+def _source_fallback(argv: Sequence[str]) -> tuple[list[str], Path] | None:
+    """Run ``hermes hail …`` without the launcher executable.
+
+    The ``hermes`` launcher only puts the Hermes source tree on sys.path and
+    calls ``hermes_cli.main`` — the same thing ``python -m hermes_cli.main``
+    does from that tree, which is how Hermes Desktop runs its own gateway.
+    Used when the launcher cannot be executed: Windows Smart App Control
+    blocks the unsigned ``hermes.exe`` (WinError 4551), and a hub started any
+    other way loses Hermes' speech tools.
+    """
+    if len(argv) < 2 or argv[1] != "hail":
+        return None
+    root = _hermes_source_root()
+    if root is None:
+        return None
+    return [sys.executable, "-m", "hermes_cli.main", *argv[1:]], root
+
+
 def ensure_hub(
     state_dir: str | Path | None,
     *,
@@ -171,16 +209,39 @@ def ensure_hub(
             argv = list(command) if command is not None else _hub_argv(directory)
             env = os.environ.copy()
             env["HERMES_POCKET_AUTOSTART"] = "1"
-            try:
+            def _launch(args: Sequence[str], cwd: Path | None, child_env: dict[str, str]):
                 with log_path.open("ab") as log:
-                    process = subprocess.Popen(
-                        argv,
+                    return subprocess.Popen(
+                        list(args),
                         stdin=subprocess.DEVNULL,
                         stdout=log,
                         stderr=log,
+                        cwd=str(cwd) if cwd is not None else None,
                         **_popen_detach_kwargs(),
-                        env=env,
+                        env=child_env,
                     )
+
+            try:
+                try:
+                    process = _launch(argv, None, env)
+                except OSError as launcher_error:
+                    fallback = _source_fallback(argv) if command is None else None
+                    if fallback is None:
+                        raise
+                    source_argv, root = fallback
+                    source_env = dict(env)
+                    # Same as the launcher: a stray PYTHONPATH/PYTHONHOME must not
+                    # shadow the Hermes tree.
+                    source_env.pop("PYTHONPATH", None)
+                    source_env.pop("PYTHONHOME", None)
+                    with log_path.open("ab") as log:
+                        log.write(
+                            f"hail-hermes: launcher {argv[0]} could not start "
+                            f"({launcher_error}); running hermes_cli from {root}\n".encode(
+                                "utf-8", errors="replace"
+                            )
+                        )
+                    process = _launch(source_argv, root, source_env)
                 atomic_write(pid_path, f"{process.pid}\n")
             except OSError as exc:
                 raise HubStartError(

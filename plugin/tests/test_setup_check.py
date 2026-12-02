@@ -128,6 +128,9 @@ def test_voice_check_reports_both_ways(monkeypatch):
         assert "You can still type" in result["message"]
 
     # And when the modules import but the callables are missing, it is a real "action".
+    # The parent package too: otherwise this only passed when some `tools` happened to be on
+    # sys.path (the repo root's tools/ folder when pytest ran from there).
+    monkeypatch.setitem(sys.modules, "tools", types.ModuleType("tools"))
     monkeypatch.setitem(sys.modules, "tools.tts_tool", types.ModuleType("tools.tts_tool"))
     monkeypatch.setitem(sys.modules, "tools.transcription_tools", types.ModuleType("tools.transcription_tools"))
     result = setup_check._check_voice()

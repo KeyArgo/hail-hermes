@@ -30,9 +30,17 @@ g.fetch = async () => { throw new Error('no network in harness') }
 const main = readFileSync(join(repo, 'tools/pane_stub/main.mjs'), 'utf8')
 const canned = main.slice(main.indexOf('const CANNED'), main.indexOf('const ctx'))
 const CANNED = new Function('const NOW = Date.now() / 1000;' + canned + '\nreturn CANNED')()
-const { default: plugin } = await import(pathToFileURL(pluginCopy).href)
-const { createRoot } = await import('react-dom/client')
-const { createElement } = await import('react')
+let plugin, createRoot, createElement
+try {
+  ;({ default: plugin } = await import(pathToFileURL(pluginCopy).href))
+  ;({ createRoot } = await import('react-dom/client'))
+  ;({ createElement } = await import('react'))
+} catch (e) {
+  // A rejected top-level await lands in the uncaughtException handler above and exits 0 with no
+  // output. Typical cause: run from a folder without the npm packages (cwd must be tools/pane_jsdom).
+  console.log('FAIL bundle did not load: ' + String(e?.message || e).slice(0, 300))
+  process.exit(1)
+}
 
 // A bundle that cannot be imported is captured by the error handlers above and used to end the whole
 // run silently, with exit 0 and no output — the harness "passed" while nothing had been loaded. A
@@ -85,11 +93,15 @@ const pageItem = ctx.registered.find(i => i.id === 'page')
 check('the rail entry opens a real page',
   !!pageItem && pageItem.area === 'routes' && pageItem.data?.path === '/hail' && typeof pageItem.render === 'function')
 await wait(300)
-check('chip shows', document.getElementById('statusbar').textContent.includes('Hail Hermes'))
-button('Hail Hermes')?.click()
+check('chip shows', document.getElementById('statusbar').textContent.includes('Hail'))
+button('Hail')?.click()
 await wait(300)
-check('chip click opens popover', !!button('Open big'))
-button('Open big')?.click()
+// The popover is a lite version of the page: it offers the way into the full pane, not a settings
+// screen of its own. The old "Open big" label is gone on purpose.
+check('chip click opens popover', !!button('Open full pane'))
+check('menu shows every part', ['Hub', 'Desktop', 'Watch', 'Model'].every(part => document.getElementById('statusbar').textContent.includes(part)))
+check('menu names the current character', /Character/i.test(document.getElementById('statusbar').textContent))
+button('Open full pane')?.click()
 await wait(500)
 check('four tabs, panel first', tabs().map(b => b.textContent).join() === 'Talk,Sessions,Character,Settings')
 check('watch is not a peer tab', !tabs().some(b => b.textContent === 'Watch'))
@@ -101,8 +113,11 @@ check('Talk header carries the build stamp', /v\d+\.\d+\.\d+/.test(ws()))
 // debug output, and Settings printed a second, different version of the same build.
 const stampBtn = [...document.querySelectorAll('button')].find(b => /^v\d+\.\d+\.\d+/.test(b.textContent.trim()))
 // The house format: version · date · short commit, all three visible in one pill.
-check('the stamp carries version, date and commit',
-  !!stampBtn && /^v\d+\.\d+\.\d+\S* · \d{4}-\d{2}-\d{2} · [0-9a-f]{8}$/.test(stampBtn.textContent.trim()))
+// The chip now matches the sibling plugins' chip: release and the day of the commit, short
+// ("v1.0.0-dev · 11-13-26"). The hash and full timestamp live in the tooltip, so this checks the two
+// things a person reads at a glance.
+check('the stamp carries version and date',
+  !!stampBtn && /^v\d+\.\d+\.\d+\S* · \d{2}-\d{2}-\d{2}$/.test(stampBtn.textContent.trim()))
 // A machine with authorised models must never be told it has none. The stub serves three Hermes
 // providers, so this is the exact falsehood a first-run judge saw.
 check('never claims "no model" when Hermes has models', !ws().includes('No model yet'))
@@ -135,6 +150,10 @@ check('Watch has the switch', !!sw)
 sw?.click()
 await wait(200)
 check('Watch switch saves', calls.some(c => c[0] === '/settings' && c[1].includes('lan_enabled')))
+// The connection card is the user-facing half of `hermes hail doctor`: address to type on the watch,
+// a verdict, and the two buttons. A user never opens a terminal, so this is the surface that matters.
+check('connection card offers the address', ws().includes('Connect a watch') && ws().includes('On the watch'))
+check('connection card has both buttons', !!button('Check connection') && !!button("Fix what's safe"))
 await go('Settings')
 check('Settings shows setup card', ws().includes('Voice replies need'))
 check('Settings keeps old settings', ws().includes('1. Character'))
@@ -168,3 +187,12 @@ check('no runtime errors', real.length === 0)
 for (const e of [...new Set(real)].slice(0, 8)) console.log('  ', e)
 console.log(`${fails.length} failed, ${errors.length - real.length} warnings`)
 process.exit(fails.length ? 1 : 0)
+
+// One socket for the whole plugin. Hermes mounts this UI several times at once; when each copy opened its own
+// socket under one device id they evicted each other (close 4001) and seven connections opened in 150 ms.
+// This pins the shape: instances join a shared link, none of them constructs its own socket.
+{
+  const src = readFileSync(new URL('../../plugin/hail_hermes/desktop/plugin.js', import.meta.url), 'utf8')
+  check('there is one shared connection', /function hailLinkSubscribe/.test(src))
+  check('no instance builds its own socket', !/new WebSocket\(latest\.ws_url\)/.test(src))
+}

@@ -27,7 +27,30 @@ CHARACTERS: dict[str, dict[str, str]] = {
     "nous-warm": {"id": "nous-warm", "face": "nous-warm", "voice": NOUS_VOICE},
 }
 
-DEFAULTS: dict[str, Any] = {
+# The settings a watch needs in order to behave the way the desktop told it to. Kept as one list so a
+# new setting cannot silently fail to reach the wrist, and so the payload can be tested against it.
+# Deliberately excluded: anything holding a credential or a local path (quick_url, quick_endpoints,
+# quick_model, quick_backend, memory_path, soul_path) — a watch has no use for a key.
+WATCH_SETTINGS_FIELDS = (
+    "character",
+    "voice_hermes",
+    "voice_nous",
+    "voice_rate",
+    "voice_session",
+    "pinned_session_id",
+    "model",
+    "provider",
+    "stt",
+    "tts",
+    "slots",
+    "features",
+    "home_place",
+)
+
+DEFAULTS = {
+    # UI preference, not a watch setting: "1" shows a watch glyph instead of the words in the status bar.
+    # Stored as a string because every setting is validated as text.
+    "status_icon_only": "",
     "lan_enabled": False,
     "model": "",
     "provider": "",

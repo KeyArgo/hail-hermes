@@ -7,6 +7,7 @@ import asyncio
 import json
 import logging
 import shutil
+import time
 import subprocess
 import sys
 from dataclasses import fields
@@ -142,9 +143,11 @@ def add_subcommands(parser: argparse.ArgumentParser) -> None:
     pair = sub.add_parser("pair", help="manage pending pairing requests")
     pair_sub = pair.add_subparsers(dest="pair_cmd")
     pair_sub.add_parser("list", help="list pending pairing requests")
-    for decision in ("approve", "deny"):
+    for decision in ("approve", "deny", "invite"):
         command = pair_sub.add_parser(decision, help=f"{decision} a pending pairing request")
-        command.add_argument("identifier", help="four-digit match code or request ID")
+        # invite names no request: it waits for one to arrive, so the identifier is optional here and
+        # required everywhere else (checked in the handler).
+        command.add_argument("identifier", nargs="?", help="four-digit match code or request ID")
 
     watch = sub.add_parser("watch", help="connect a Galaxy Watch using wireless debugging")
     watch.add_argument("--apk", help="APK to install on the connected watch")
@@ -163,6 +166,16 @@ def add_subcommands(parser: argparse.ArgumentParser) -> None:
     settings_cmd.add_argument("key", nargs="?", help="setting key")
     settings_cmd.add_argument("value", nargs="?", help="setting value")
     sub.add_parser("models", help="list available Quick ask models")
+    doctor_cmd = sub.add_parser("doctor", help="why is the watch not connected, and fix what can be fixed")
+    doctor_cmd.add_argument("--fix", action="store_true", help="apply the safe fixes instead of only reporting")
+    doctor_cmd.add_argument("--port", type=int, default=0, help="hub port (default: the live one)")
+
+    nudge_cmd = sub.add_parser("nudge", help="scheduled nudges: the agent starting the conversation")
+    nudge_cmd.add_argument("nudge_action", nargs="?", choices=["list", "add", "remove"])
+    nudge_cmd.add_argument("nudge_text", nargs="?", help="what to say, for add")
+    nudge_cmd.add_argument("--at", help="time of day, e.g. 09:00 or 7pm")
+    nudge_cmd.add_argument("--days", help="mon,wed,fri — omit for every day")
+    nudge_cmd.add_argument("--id", dest="nudge_id", help="which nudge to remove")
     slots_cmd = sub.add_parser("slots", help="show or update session slots")
     slots_cmd.add_argument("slots_action", nargs="?", choices=["set", "clear"])
     slots_cmd.add_argument("slot_num", nargs="?", type=int)
@@ -319,9 +332,43 @@ def dispatch(args: argparse.Namespace) -> int:
         return _watch(args.apk)
     if cmd == "pair":
         client = ControlClient(args.state_dir)
-        if args.pair_cmd not in ("list", "approve", "deny"):
-            print("usage: hail-hermes pair {list,approve,deny} ...", file=sys.stderr)
+        if args.pair_cmd not in ("list", "approve", "deny", "invite"):
+            print("usage: hail-hermes pair {list,approve,deny,invite} ...", file=sys.stderr)
             return 2
+        if args.pair_cmd == "invite":
+            # The one thing a person cannot guess: the address to type on the watch. Print it, then
+            # wait for the watch to ask and approve it here — the code is shown so it can be compared.
+            from . import doctor as doctor_api
+
+            live = Store(args.state_dir).read_live() or {}
+            port = int(live.get("port") or 8767)
+            address = doctor_api.lan_address()
+            if not address or doctor_api.is_loopback(address):
+                print("this computer has no LAN address — connect it to the same Wi-Fi as the watch first")
+                return 1
+            print(f"On the watch: open Hail Hermes and use  {address}:{port}")
+            print("Waiting for the watch to ask to pair… (two minutes)")
+            deadline = time.time() + 120
+            while time.time() < deadline:
+                pending = client.pair_list()
+                if pending:
+                    item = pending[0]
+                    print(f"  {item['name']} is asking to pair — code {item['match_code']}")
+                    approve = getattr(args, "yes", False)
+                    if not approve:
+                        try:
+                            approve = input("approve it? [y/N] ").strip().lower().startswith("y")
+                        except EOFError:
+                            approve = False
+                    if approve:
+                        client.pair_decide("approve", item["request_id"])
+                        print("approved — the watch should connect within a few seconds")
+                        return 0
+                    print("left waiting; approve later with: hermes hail pair approve " + str(item["request_id"]))
+                    return 0
+                time.sleep(1.5)
+            print("no watch asked in two minutes — check the watch is awake and on the same Wi-Fi")
+            return 1
         try:
             if args.pair_cmd == "list":
                 pending = client.pair_list()
@@ -386,6 +433,63 @@ def dispatch(args: argparse.Namespace) -> int:
         for item in choices:
             print(f"{item['url']}  {item['model']}")
         return 0
+    if cmd == "doctor" or cmd == "invite":
+        pass
+    if cmd == "doctor":
+        from . import doctor as doctor_api
+
+        port = args.port or int((Store(args.state_dir).read_live() or {}).get("port") or 8767)
+        if getattr(args, "fix", False):
+            for line in doctor_api.autofix(port=port, state_dir=args.state_dir):
+                print(f"fixed: {line}")
+            print()
+        checks = doctor_api.run_checks(port=port, state_dir=args.state_dir)
+        failed = [c for c in checks if not c["ok"]]
+        for check in checks:
+            mark = "OK  " if check["ok"] else "FAIL"
+            print(f"{mark}  {check['label']}")
+            if check["detail"]:
+                print(f"        {check['detail']}")
+            if check["fix"]:
+                print(f"        → {check['fix']}")
+        print()
+        if not failed:
+            print("everything a watch needs is in place.")
+            return 0
+        print(f"{len(failed)} thing(s) to fix" + ("" if getattr(args, "fix", False) else " — rerun with --fix for the safe ones"))
+        return 1
+
+    if cmd == "nudge":
+        from . import nudges as nudges_api
+
+        action = getattr(args, "nudge_action", None)
+        if action in (None, "list"):
+            rows = nudges_api.load(args.state_dir)
+            if not rows:
+                print("no nudges — add one: hermes hail nudge add \"stand up\" --at 15:00")
+                return 0
+            for row in rows:
+                print(nudges_api.describe(row))
+            return 0
+        if action == "add":
+            try:
+                nudge = nudges_api.add(args.state_dir, getattr(args, "nudge_text", ""), args.at, args.days)
+            except ValueError as exc:
+                print(f"nudge not added: {exc}")
+                return 2
+            print(f"added {nudges_api.describe(nudge)}")
+            return 0
+        if action == "remove":
+            target = getattr(args, "nudge_id", None) or getattr(args, "nudge_text", None)
+            if not target:
+                print("which nudge? pass --id, or the id shown by `hermes hail nudge list`")
+                return 2
+            if not nudges_api.remove(args.state_dir, target):
+                print(f"no nudge with id {target}")
+                return 2
+            print(f"removed {target}")
+            return 0
+
     if cmd == "slots":
         action = getattr(args, "slots_action", None)
         slot_num = getattr(args, "slot_num", None)

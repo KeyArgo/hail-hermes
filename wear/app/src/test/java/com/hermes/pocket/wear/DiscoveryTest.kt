@@ -42,7 +42,7 @@ class DiscoveryTest {
     }
 
     @Test fun oneComputerIsChosenWhenNoFingerprintIsRemembered() {
-        val dawn = Computer("dawn", "192.168.1.38", 8767, "abc123")
+        val dawn = Computer("dawn", "192.168.4.38", 8767, "abc123")
         // A reinstall leaves no saved fingerprint; with a single computer on the network the
         // watch must connect instead of searching until it times out.
         assertEquals(dawn, Discovery.preferred(listOf(dawn), null))

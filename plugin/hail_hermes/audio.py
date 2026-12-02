@@ -132,10 +132,35 @@ def resample(samples: array.array, src: int, dst: int) -> array.array:
     return out
 
 
+
+# The variable names a child process genuinely needs to run, and nothing else. Handing a subprocess
+# dict(os.environ) also hands it every API key the app happens to hold, which the reviewer flagged as
+# item 2 on #154028: a worker that only has to transcribe audio has no business seeing a model key.
+_KEEP_ENV = (
+    "PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "TEMP", "TMP", "LD_LIBRARY_PATH",
+    "SYSTEMROOT", "SystemRoot", "WINDIR", "COMSPEC", "PATHEXT", "USERPROFILE", "HOMEDRIVE", "HOMEPATH",
+    "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "PYTHONPATH", "PYTHONHOME", "PYTHONIOENCODING",
+    "HERMES_HOME", "CUDA_VISIBLE_DEVICES",
+)
+
+
+def child_env(extra: dict[str, str] | None = None) -> dict[str, str]:
+    """The environment a helper process gets: what it needs to find itself, plus POCKET_* settings.
+
+    Explicitly minimal, so a transcription worker, ffmpeg or adb cannot read a credential that was
+    never meant for it.
+    """
+    env = {key: value for key, value in os.environ.items()
+           if key in _KEEP_ENV or key.startswith("POCKET_")}
+    if extra:
+        env.update(extra)
+    return env
+
+
 async def _run(argv: list[str], stdin: bytes | None = None, timeout: float = 60.0) -> bytes:
     proc = await asyncio.create_subprocess_exec(
         *argv, stdin=asyncio.subprocess.PIPE if stdin is not None else asyncio.subprocess.DEVNULL,
-        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, env=child_env(),
     )
     try:
         out, err = await asyncio.wait_for(proc.communicate(stdin), timeout)
@@ -500,7 +525,7 @@ def _ffmpeg_to_pcm16k(path: str) -> bytes:
         raise TTSError("ffmpeg_needed")
     proc = subprocess.run(
         [binary, "-v", "quiet", "-i", path, "-f", "s16le", "-ac", "1", "-ar", str(SAMPLE_RATE), "pipe:1"],
-        capture_output=True, check=False,
+        capture_output=True, check=False, env=child_env(),
     )
     if proc.returncode != 0 or not proc.stdout:
         raise TTSError()
@@ -620,8 +645,11 @@ class _WorkerTTS:
         return self._default_command()
 
     def _child_env(self) -> dict[str, str]:  # also bound onto ParakeetSTT below
-        """Environment for the worker. A GPU venv ships its CUDA libraries inside site-packages/nvidia."""
-        env = dict(os.environ)
+        """Environment for the worker. A GPU venv ships its CUDA libraries inside site-packages/nvidia.
+
+        Starts from the minimal set, not the whole environment: see `child_env`.
+        """
+        env = child_env()
         venv = os.path.dirname(os.path.dirname(os.path.expanduser(getattr(self, "python", "") or "")))
         libs = sorted(glob.glob(os.path.join(venv, "lib*", "python3*", "site-packages", "nvidia", "*", "lib")))
         if libs:

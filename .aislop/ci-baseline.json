@@ -1,0 +1,1636 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "rule": "ai-slop/unused-import",
+      "engine": "ai-slop",
+      "file": "__init__.py",
+      "fingerprint": "d4ec3db33279f15b",
+      "count": 1
+    },
+    {
+      "rule": "ruff/N999",
+      "engine": "lint",
+      "file": "__init__.py",
+      "fingerprint": "5faf09cd93e010b4",
+      "count": 1
+    },
+    {
+      "rule": "ruff/RUF100",
+      "engine": "lint",
+      "file": "__init__.py",
+      "fingerprint": "d4ec3db33279f15b",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/unused-import",
+      "engine": "ai-slop",
+      "file": "dashboard/plugin_api.py",
+      "fingerprint": "9cc94f283e43b585",
+      "count": 1
+    },
+    {
+      "rule": "ruff/RUF100",
+      "engine": "lint",
+      "file": "dashboard/plugin_api.py",
+      "fingerprint": "9cc94f283e43b585",
+      "count": 1
+    },
+    {
+      "rule": "python-formatting",
+      "engine": "format",
+      "file": "lanes/steps/apply_text.py",
+      "fingerprint": "message:eb8329b770c7842a",
+      "count": 1
+    },
+    {
+      "rule": "ruff/I001",
+      "engine": "lint",
+      "file": "lanes/steps/apply_text.py",
+      "fingerprint": "880e45dac47898df",
+      "count": 1
+    },
+    {
+      "rule": "ruff/SIM115",
+      "engine": "lint",
+      "file": "lanes/steps/apply_text.py",
+      "fingerprint": "6d495dbfda3107af",
+      "count": 1
+    },
+    {
+      "rule": "ruff/SIM115",
+      "engine": "lint",
+      "file": "lanes/steps/apply_text.py",
+      "fingerprint": "98b646c7d62b019a",
+      "count": 1
+    },
+    {
+      "rule": "ruff/SIM115",
+      "engine": "lint",
+      "file": "lanes/steps/apply_text.py",
+      "fingerprint": "fef6e969e1cfd8b9",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-broad-except",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/agent.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 3
+    },
+    {
+      "rule": "ai-slop/swallowed-exception",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/agent.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 3
+    },
+    {
+      "rule": "complexity/file-too-large",
+      "engine": "code-quality",
+      "file": "plugin/hail_hermes/agent.py",
+      "fingerprint": "message:96b0128c3491727f",
+      "count": 1
+    },
+    {
+      "rule": "python-formatting",
+      "engine": "format",
+      "file": "plugin/hail_hermes/agent.py",
+      "fingerprint": "message:eb8329b770c7842a",
+      "count": 1
+    },
+    {
+      "rule": "ruff/BLE001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/agent.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 5
+    },
+    {
+      "rule": "ruff/I001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/agent.py",
+      "fingerprint": "a6284e6d3d43bdfb",
+      "count": 1
+    },
+    {
+      "rule": "ruff/S110",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/agent.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 3
+    },
+    {
+      "rule": "ruff/UP035",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/agent.py",
+      "fingerprint": "257ad3c34053d9be",
+      "count": 1
+    },
+    {
+      "rule": "ruff/UP041",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/agent.py",
+      "fingerprint": "a8503ba18c84b990",
+      "count": 2
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/audio.py",
+      "fingerprint": "12c0333a2c32a13a",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/audio.py",
+      "fingerprint": "1dbe8725e3fecfc7",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/audio.py",
+      "fingerprint": "5530b516efe71b3f",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/audio.py",
+      "fingerprint": "7055d6936d17f8ec",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/audio.py",
+      "fingerprint": "79cac4eb14bb35fb",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/audio.py",
+      "fingerprint": "7fad21d5992a0fe3",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/audio.py",
+      "fingerprint": "f39acf9e035223bb",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/swallowed-exception",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/audio.py",
+      "fingerprint": "48f29490a2a4b4cf",
+      "count": 2
+    },
+    {
+      "rule": "ai-slop/swallowed-exception",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/audio.py",
+      "fingerprint": "4e6d523f491a1cde",
+      "count": 1
+    },
+    {
+      "rule": "complexity/file-too-large",
+      "engine": "code-quality",
+      "file": "plugin/hail_hermes/audio.py",
+      "fingerprint": "message:96b0128c3491727f",
+      "count": 1
+    },
+    {
+      "rule": "python-formatting",
+      "engine": "format",
+      "file": "plugin/hail_hermes/audio.py",
+      "fingerprint": "message:eb8329b770c7842a",
+      "count": 1
+    },
+    {
+      "rule": "ruff/BLE001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/audio.py",
+      "fingerprint": "0343937df907eaa3",
+      "count": 1
+    },
+    {
+      "rule": "ruff/BLE001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/audio.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 3
+    },
+    {
+      "rule": "ruff/I001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/audio.py",
+      "fingerprint": "a6284e6d3d43bdfb",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-broad-except",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/autostart.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/swallowed-exception",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/autostart.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 1
+    },
+    {
+      "rule": "python-formatting",
+      "engine": "format",
+      "file": "plugin/hail_hermes/autostart.py",
+      "fingerprint": "message:eb8329b770c7842a",
+      "count": 1
+    },
+    {
+      "rule": "ruff/BLE001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/autostart.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 6
+    },
+    {
+      "rule": "ruff/FLY002",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/autostart.py",
+      "fingerprint": "6c0b8b35887faa78",
+      "count": 1
+    },
+    {
+      "rule": "ruff/I001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/autostart.py",
+      "fingerprint": "a6284e6d3d43bdfb",
+      "count": 1
+    },
+    {
+      "rule": "ruff/PLW1510",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/autostart.py",
+      "fingerprint": "46dc45277c0c57b8",
+      "count": 1
+    },
+    {
+      "rule": "ruff/PLW1510",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/autostart.py",
+      "fingerprint": "a02b0358ce022cba",
+      "count": 1
+    },
+    {
+      "rule": "ruff/PLW1510",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/autostart.py",
+      "fingerprint": "c8647eef34160904",
+      "count": 1
+    },
+    {
+      "rule": "ruff/S110",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/autostart.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 1
+    },
+    {
+      "rule": "ruff/UP035",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/autostart.py",
+      "fingerprint": "8545602e456e8b13",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-broad-except",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/cli.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 3
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/cli.py",
+      "fingerprint": "47983bfa8ca85088",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/cli.py",
+      "fingerprint": "4c625d5981d04da2",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/cli.py",
+      "fingerprint": "c50fcea83cade365",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/swallowed-exception",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/cli.py",
+      "fingerprint": "4e6d523f491a1cde",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/swallowed-exception",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/cli.py",
+      "fingerprint": "c07f92f6d7306031",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/swallowed-exception",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/cli.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 3
+    },
+    {
+      "rule": "complexity/file-too-large",
+      "engine": "code-quality",
+      "file": "plugin/hail_hermes/cli.py",
+      "fingerprint": "message:96b0128c3491727f",
+      "count": 1
+    },
+    {
+      "rule": "complexity/function-too-long",
+      "engine": "code-quality",
+      "file": "plugin/hail_hermes/cli.py",
+      "fingerprint": "ae3984474b14667e",
+      "count": 1
+    },
+    {
+      "rule": "python-formatting",
+      "engine": "format",
+      "file": "plugin/hail_hermes/cli.py",
+      "fingerprint": "message:eb8329b770c7842a",
+      "count": 1
+    },
+    {
+      "rule": "ruff/BLE001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/cli.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 3
+    },
+    {
+      "rule": "ruff/S110",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/cli.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 3
+    },
+    {
+      "rule": "ai-slop/python-chained-dict-get",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/control.py",
+      "fingerprint": "ed072c81fb8bacb8",
+      "count": 1
+    },
+    {
+      "rule": "python-formatting",
+      "engine": "format",
+      "file": "plugin/hail_hermes/control.py",
+      "fingerprint": "message:eb8329b770c7842a",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-broad-except",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/dashboard/plugin_api.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 11
+    },
+    {
+      "rule": "ai-slop/swallowed-exception",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/dashboard/plugin_api.py",
+      "fingerprint": "48f29490a2a4b4cf",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/swallowed-exception",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/dashboard/plugin_api.py",
+      "fingerprint": "4e3de57d94b5f54b",
+      "count": 2
+    },
+    {
+      "rule": "ai-slop/swallowed-exception",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/dashboard/plugin_api.py",
+      "fingerprint": "4e6d523f491a1cde",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/swallowed-exception",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/dashboard/plugin_api.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 10
+    },
+    {
+      "rule": "complexity/deep-nesting",
+      "engine": "code-quality",
+      "file": "plugin/hail_hermes/dashboard/plugin_api.py",
+      "fingerprint": "1386bd701c7e5c5f",
+      "count": 1
+    },
+    {
+      "rule": "complexity/file-too-large",
+      "engine": "code-quality",
+      "file": "plugin/hail_hermes/dashboard/plugin_api.py",
+      "fingerprint": "message:96b0128c3491727f",
+      "count": 1
+    },
+    {
+      "rule": "python-formatting",
+      "engine": "format",
+      "file": "plugin/hail_hermes/dashboard/plugin_api.py",
+      "fingerprint": "message:eb8329b770c7842a",
+      "count": 1
+    },
+    {
+      "rule": "ruff/BLE001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/dashboard/plugin_api.py",
+      "fingerprint": "762a0332b304f1dd",
+      "count": 12
+    },
+    {
+      "rule": "ruff/BLE001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/dashboard/plugin_api.py",
+      "fingerprint": "e355304d1528a4f3",
+      "count": 1
+    },
+    {
+      "rule": "ruff/BLE001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/dashboard/plugin_api.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 19
+    },
+    {
+      "rule": "ruff/BLE001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/dashboard/plugin_api.py",
+      "fingerprint": "f0ea563bcce3ecc4",
+      "count": 1
+    },
+    {
+      "rule": "ruff/I001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/dashboard/plugin_api.py",
+      "fingerprint": "ae7cf963a97b98a8",
+      "count": 1
+    },
+    {
+      "rule": "ruff/PERF102",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/dashboard/plugin_api.py",
+      "fingerprint": "bb0bc8b8c4bbf8f7",
+      "count": 1
+    },
+    {
+      "rule": "ruff/S110",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/dashboard/plugin_api.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 11
+    },
+    {
+      "rule": "ruff/TRY004",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/dashboard/plugin_api.py",
+      "fingerprint": "8985d3db10f2dccf",
+      "count": 1
+    },
+    {
+      "rule": "code-quality/duplicate-block",
+      "engine": "code-quality",
+      "file": "plugin/hail_hermes/desktop/plugin.js",
+      "fingerprint": "01bf7321b9b3204b",
+      "count": 1
+    },
+    {
+      "rule": "code-quality/duplicate-block",
+      "engine": "code-quality",
+      "file": "plugin/hail_hermes/desktop/plugin.js",
+      "fingerprint": "2c58b0f2b094944d",
+      "count": 1
+    },
+    {
+      "rule": "code-quality/duplicate-block",
+      "engine": "code-quality",
+      "file": "plugin/hail_hermes/desktop/plugin.js",
+      "fingerprint": "f6eb076e1817c699",
+      "count": 1
+    },
+    {
+      "rule": "complexity/deep-nesting",
+      "engine": "code-quality",
+      "file": "plugin/hail_hermes/desktop/plugin.js",
+      "fingerprint": "af67fa5c3fa432e9",
+      "count": 1
+    },
+    {
+      "rule": "complexity/deep-nesting",
+      "engine": "code-quality",
+      "file": "plugin/hail_hermes/desktop/plugin.js",
+      "fingerprint": "c675e658a97626e9",
+      "count": 1
+    },
+    {
+      "rule": "complexity/file-too-large",
+      "engine": "code-quality",
+      "file": "plugin/hail_hermes/desktop/plugin.js",
+      "fingerprint": "message:96b0128c3491727f",
+      "count": 1
+    },
+    {
+      "rule": "complexity/function-too-long",
+      "engine": "code-quality",
+      "file": "plugin/hail_hermes/desktop/plugin.js",
+      "fingerprint": "039fd64d048d7f6d",
+      "count": 1
+    },
+    {
+      "rule": "complexity/function-too-long",
+      "engine": "code-quality",
+      "file": "plugin/hail_hermes/desktop/plugin.js",
+      "fingerprint": "05ad218b0b70a558",
+      "count": 1
+    },
+    {
+      "rule": "complexity/function-too-long",
+      "engine": "code-quality",
+      "file": "plugin/hail_hermes/desktop/plugin.js",
+      "fingerprint": "8059fb0b8580b729",
+      "count": 1
+    },
+    {
+      "rule": "complexity/function-too-long",
+      "engine": "code-quality",
+      "file": "plugin/hail_hermes/desktop/plugin.js",
+      "fingerprint": "af67fa5c3fa432e9",
+      "count": 1
+    },
+    {
+      "rule": "complexity/function-too-long",
+      "engine": "code-quality",
+      "file": "plugin/hail_hermes/desktop/plugin.js",
+      "fingerprint": "c675e658a97626e9",
+      "count": 1
+    },
+    {
+      "rule": "complexity/function-too-long",
+      "engine": "code-quality",
+      "file": "plugin/hail_hermes/desktop/plugin.js",
+      "fingerprint": "d4264ca15c86007c",
+      "count": 1
+    },
+    {
+      "rule": "complexity/function-too-long",
+      "engine": "code-quality",
+      "file": "plugin/hail_hermes/desktop/plugin.js",
+      "fingerprint": "e346c601d8461451",
+      "count": 1
+    },
+    {
+      "rule": "unicorn/no-useless-fallback-in-spread",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/desktop/plugin.js",
+      "fingerprint": "de8aa2477272555d",
+      "count": 1
+    },
+    {
+      "rule": "ruff/RUF100",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/filelock.py",
+      "fingerprint": "504116ac143213af",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-broad-except",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/hermes_plugin.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/swallowed-exception",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/hermes_plugin.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 1
+    },
+    {
+      "rule": "python-formatting",
+      "engine": "format",
+      "file": "plugin/hail_hermes/hermes_plugin.py",
+      "fingerprint": "message:eb8329b770c7842a",
+      "count": 1
+    },
+    {
+      "rule": "ruff/BLE001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/hermes_plugin.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 1
+    },
+    {
+      "rule": "ruff/S110",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/hermes_plugin.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-broad-except",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/hermes_voice.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/swallowed-exception",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/hermes_voice.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 1
+    },
+    {
+      "rule": "python-formatting",
+      "engine": "format",
+      "file": "plugin/hail_hermes/hermes_voice.py",
+      "fingerprint": "message:eb8329b770c7842a",
+      "count": 1
+    },
+    {
+      "rule": "ruff/BLE001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/hermes_voice.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 3
+    },
+    {
+      "rule": "ruff/I001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/hermes_voice.py",
+      "fingerprint": "a6284e6d3d43bdfb",
+      "count": 1
+    },
+    {
+      "rule": "ruff/I001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/hermes_voice.py",
+      "fingerprint": "baffdf240ac99a8d",
+      "count": 1
+    },
+    {
+      "rule": "ruff/I001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/hermes_voice.py",
+      "fingerprint": "e3b7648f15cb8358",
+      "count": 1
+    },
+    {
+      "rule": "ruff/S110",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/hermes_voice.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/narrative-comment",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "2ce2a96d8cb1b10e",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "22c4f5156c93da91",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "273cd472229d610d",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "4bd8d29e2a0da977",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "54970ba89f353c26",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "5a6e99a03394e314",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "ca9f1de7f42fbcb7",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "eabf736ff56aad32",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "ec5d6ac28e2b67b4",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "f2c84500c9ebcbf5",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/swallowed-exception",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "e2d973ecc9ab000e",
+      "count": 2
+    },
+    {
+      "rule": "complexity/deep-nesting",
+      "engine": "code-quality",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "faa5fc972cf37886",
+      "count": 1
+    },
+    {
+      "rule": "complexity/file-too-large",
+      "engine": "code-quality",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "message:96b0128c3491727f",
+      "count": 1
+    },
+    {
+      "rule": "complexity/function-too-long",
+      "engine": "code-quality",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "58f26c135f61f8a1",
+      "count": 1
+    },
+    {
+      "rule": "complexity/function-too-long",
+      "engine": "code-quality",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "655d2fbf6a983f62",
+      "count": 1
+    },
+    {
+      "rule": "complexity/function-too-long",
+      "engine": "code-quality",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "faa5fc972cf37886",
+      "count": 1
+    },
+    {
+      "rule": "python-formatting",
+      "engine": "format",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "message:eb8329b770c7842a",
+      "count": 1
+    },
+    {
+      "rule": "ruff/B009",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "8b89b81c1ff399f3",
+      "count": 1
+    },
+    {
+      "rule": "ruff/BLE001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "762a0332b304f1dd",
+      "count": 1
+    },
+    {
+      "rule": "ruff/I001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "a6284e6d3d43bdfb",
+      "count": 1
+    },
+    {
+      "rule": "ruff/PYI034",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "a5b1a6ea35c19f3f",
+      "count": 1
+    },
+    {
+      "rule": "ruff/RUF012",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "cc906725e4961b11",
+      "count": 1
+    },
+    {
+      "rule": "ruff/RUF100",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "60c97bcacb2ef78e",
+      "count": 1
+    },
+    {
+      "rule": "ruff/SIM102",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "6ebe33e196ee2b3d",
+      "count": 1
+    },
+    {
+      "rule": "ruff/SIM103",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "016f4c5b8ad8a02f",
+      "count": 1
+    },
+    {
+      "rule": "ruff/SIM114",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "c2f3aa5796870f0e",
+      "count": 1
+    },
+    {
+      "rule": "ruff/TRY004",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "0593de6cab346de7",
+      "count": 1
+    },
+    {
+      "rule": "ruff/TRY004",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "4043ae84cf826f19",
+      "count": 1
+    },
+    {
+      "rule": "ruff/UP035",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "fccb6ed808176e7d",
+      "count": 1
+    },
+    {
+      "rule": "ruff/UP037",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "9ff53ac15b9359a4",
+      "count": 1
+    },
+    {
+      "rule": "ruff/UP037",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "a5b1a6ea35c19f3f",
+      "count": 1
+    },
+    {
+      "rule": "ruff/UP041",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/hub.py",
+      "fingerprint": "03a0347bac60adb7",
+      "count": 2
+    },
+    {
+      "rule": "python-formatting",
+      "engine": "format",
+      "file": "plugin/hail_hermes/kokoro_worker.py",
+      "fingerprint": "message:eb8329b770c7842a",
+      "count": 1
+    },
+    {
+      "rule": "ruff/BLE001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/kokoro_worker.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 2
+    },
+    {
+      "rule": "ai-slop/swallowed-exception",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/models.py",
+      "fingerprint": "2800f23759c55b35",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/swallowed-exception",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/models.py",
+      "fingerprint": "4e6d523f491a1cde",
+      "count": 1
+    },
+    {
+      "rule": "python-formatting",
+      "engine": "format",
+      "file": "plugin/hail_hermes/models.py",
+      "fingerprint": "message:eb8329b770c7842a",
+      "count": 1
+    },
+    {
+      "rule": "ruff/BLE001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/models.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 1
+    },
+    {
+      "rule": "ruff/I001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/models.py",
+      "fingerprint": "a6284e6d3d43bdfb",
+      "count": 1
+    },
+    {
+      "rule": "ruff/RUF100",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/models.py",
+      "fingerprint": "ff6bf92c3a521f7e",
+      "count": 1
+    },
+    {
+      "rule": "ruff/SIM102",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/models.py",
+      "fingerprint": "20adec2ea41f7ce9",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-broad-except",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/parakeet_worker.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/swallowed-exception",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/parakeet_worker.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 1
+    },
+    {
+      "rule": "ruff/BLE001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/parakeet_worker.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 2
+    },
+    {
+      "rule": "ruff/S110",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/parakeet_worker.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 1
+    },
+    {
+      "rule": "python-formatting",
+      "engine": "format",
+      "file": "plugin/hail_hermes/piper_worker.py",
+      "fingerprint": "message:eb8329b770c7842a",
+      "count": 1
+    },
+    {
+      "rule": "ruff/BLE001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/piper_worker.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 1
+    },
+    {
+      "rule": "python-formatting",
+      "engine": "format",
+      "file": "plugin/hail_hermes/protocol.py",
+      "fingerprint": "message:eb8329b770c7842a",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/swallowed-exception",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/quick.py",
+      "fingerprint": "4e6d523f491a1cde",
+      "count": 2
+    },
+    {
+      "rule": "complexity/file-too-large",
+      "engine": "code-quality",
+      "file": "plugin/hail_hermes/quick.py",
+      "fingerprint": "message:96b0128c3491727f",
+      "count": 1
+    },
+    {
+      "rule": "complexity/function-too-long",
+      "engine": "code-quality",
+      "file": "plugin/hail_hermes/quick.py",
+      "fingerprint": "e4271b6fd2ed80ae",
+      "count": 1
+    },
+    {
+      "rule": "python-formatting",
+      "engine": "format",
+      "file": "plugin/hail_hermes/quick.py",
+      "fingerprint": "message:eb8329b770c7842a",
+      "count": 1
+    },
+    {
+      "rule": "ruff/BLE001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/quick.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 1
+    },
+    {
+      "rule": "ruff/BLE001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/quick.py",
+      "fingerprint": "f0ea563bcce3ecc4",
+      "count": 1
+    },
+    {
+      "rule": "ruff/I001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/quick.py",
+      "fingerprint": "a6284e6d3d43bdfb",
+      "count": 1
+    },
+    {
+      "rule": "ruff/PIE810",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/quick.py",
+      "fingerprint": "40d76b1465224991",
+      "count": 1
+    },
+    {
+      "rule": "ruff/UP035",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/quick.py",
+      "fingerprint": "75a67284a7076c52",
+      "count": 1
+    },
+    {
+      "rule": "python-formatting",
+      "engine": "format",
+      "file": "plugin/hail_hermes/recap.py",
+      "fingerprint": "message:eb8329b770c7842a",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-broad-except",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/settings.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/settings.py",
+      "fingerprint": "00e71d9e5c9e8e85",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/settings.py",
+      "fingerprint": "340ea9bb2e230be7",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/settings.py",
+      "fingerprint": "67100e84366e5c99",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/settings.py",
+      "fingerprint": "6b323661850c0f38",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/settings.py",
+      "fingerprint": "8f2f1b1dabe4f573",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/settings.py",
+      "fingerprint": "bd955018c8c05301",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/swallowed-exception",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/settings.py",
+      "fingerprint": "4e3de57d94b5f54b",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/swallowed-exception",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/settings.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 1
+    },
+    {
+      "rule": "complexity/function-too-long",
+      "engine": "code-quality",
+      "file": "plugin/hail_hermes/settings.py",
+      "fingerprint": "e2df6312fdb3b75f",
+      "count": 1
+    },
+    {
+      "rule": "python-formatting",
+      "engine": "format",
+      "file": "plugin/hail_hermes/settings.py",
+      "fingerprint": "message:eb8329b770c7842a",
+      "count": 1
+    },
+    {
+      "rule": "ruff/BLE001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/settings.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 1
+    },
+    {
+      "rule": "ruff/I001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/settings.py",
+      "fingerprint": "a6284e6d3d43bdfb",
+      "count": 1
+    },
+    {
+      "rule": "ruff/PERF101",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/settings.py",
+      "fingerprint": "46f9304e759e8c2f",
+      "count": 1
+    },
+    {
+      "rule": "ruff/S110",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/settings.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 1
+    },
+    {
+      "rule": "ruff/TRY004",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/settings.py",
+      "fingerprint": "65d7add46b46ff76",
+      "count": 1
+    },
+    {
+      "rule": "ruff/TRY004",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/settings.py",
+      "fingerprint": "7c9cf1ea162071db",
+      "count": 1
+    },
+    {
+      "rule": "ruff/TRY004",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/settings.py",
+      "fingerprint": "aea6984f4e1f3f5d",
+      "count": 1
+    },
+    {
+      "rule": "ruff/TRY004",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/settings.py",
+      "fingerprint": "bd42bf4cf27cd226",
+      "count": 1
+    },
+    {
+      "rule": "ruff/UP035",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/settings.py",
+      "fingerprint": "7840d49140263966",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/unused-import",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/setup_check.py",
+      "fingerprint": "194e319204f5e614",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/unused-import",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/setup_check.py",
+      "fingerprint": "7c6c5d408698141f",
+      "count": 1
+    },
+    {
+      "rule": "python-formatting",
+      "engine": "format",
+      "file": "plugin/hail_hermes/setup_check.py",
+      "fingerprint": "message:eb8329b770c7842a",
+      "count": 1
+    },
+    {
+      "rule": "ruff/BLE001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/setup_check.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 3
+    },
+    {
+      "rule": "ruff/I001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/setup_check.py",
+      "fingerprint": "194e319204f5e614",
+      "count": 1
+    },
+    {
+      "rule": "ruff/RUF100",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/setup_check.py",
+      "fingerprint": "194e319204f5e614",
+      "count": 1
+    },
+    {
+      "rule": "ruff/UP035",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/setup_check.py",
+      "fingerprint": "7840d49140263966",
+      "count": 1
+    },
+    {
+      "rule": "ruff/UP036",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/setup_check.py",
+      "fingerprint": "07f877c40c328b0f",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-chained-dict-get",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/store.py",
+      "fingerprint": "092b40a3a1c29031",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-chained-dict-get",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/store.py",
+      "fingerprint": "7e737edd796cc526",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/swallowed-exception",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/store.py",
+      "fingerprint": "4e3de57d94b5f54b",
+      "count": 1
+    },
+    {
+      "rule": "python-formatting",
+      "engine": "format",
+      "file": "plugin/hail_hermes/store.py",
+      "fingerprint": "message:eb8329b770c7842a",
+      "count": 1
+    },
+    {
+      "rule": "python-formatting",
+      "engine": "format",
+      "file": "plugin/hail_hermes/tools.py",
+      "fingerprint": "message:eb8329b770c7842a",
+      "count": 1
+    },
+    {
+      "rule": "ruff/BLE001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/tools.py",
+      "fingerprint": "d3ad9361e071e51a",
+      "count": 1
+    },
+    {
+      "rule": "ruff/BLE001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/tools.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 1
+    },
+    {
+      "rule": "ruff/UP035",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/tools.py",
+      "fingerprint": "7840d49140263966",
+      "count": 1
+    },
+    {
+      "rule": "python-formatting",
+      "engine": "format",
+      "file": "plugin/hail_hermes/version_stamp.py",
+      "fingerprint": "message:eb8329b770c7842a",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/hardcoded-url",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/weather.py",
+      "fingerprint": "213673225ae6951a",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/hardcoded-url",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/weather.py",
+      "fingerprint": "81c65d2b73f233ae",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/hardcoded-url",
+      "engine": "ai-slop",
+      "file": "plugin/hail_hermes/weather.py",
+      "fingerprint": "bc40c898aac85212",
+      "count": 1
+    },
+    {
+      "rule": "python-formatting",
+      "engine": "format",
+      "file": "plugin/hail_hermes/weather.py",
+      "fingerprint": "message:eb8329b770c7842a",
+      "count": 1
+    },
+    {
+      "rule": "ruff/BLE001",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/weather.py",
+      "fingerprint": "e9dc52bf3963abec",
+      "count": 3
+    },
+    {
+      "rule": "ruff/F541",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/weather.py",
+      "fingerprint": "102fa4c83f21a7db",
+      "count": 1
+    },
+    {
+      "rule": "ruff/F541",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/weather.py",
+      "fingerprint": "8f20fa9cb47f8f00",
+      "count": 1
+    },
+    {
+      "rule": "ruff/F541",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/weather.py",
+      "fingerprint": "a0006726de983432",
+      "count": 1
+    },
+    {
+      "rule": "ruff/F541",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/weather.py",
+      "fingerprint": "d744749a1b69f0bf",
+      "count": 1
+    },
+    {
+      "rule": "ruff/RUF100",
+      "engine": "lint",
+      "file": "plugin/hail_hermes/weather.py",
+      "fingerprint": "b2723821f86aa408",
+      "count": 1
+    },
+    {
+      "rule": "python-formatting",
+      "engine": "format",
+      "file": "scripts/verify-served.py",
+      "fingerprint": "message:eb8329b770c7842a",
+      "count": 1
+    },
+    {
+      "rule": "ruff/EXE001",
+      "engine": "lint",
+      "file": "scripts/verify-served.py",
+      "fingerprint": "381f9bfc69d49d39",
+      "count": 1
+    },
+    {
+      "rule": "ruff/UP031",
+      "engine": "lint",
+      "file": "scripts/verify-served.py",
+      "fingerprint": "54ecbfdc4547723c",
+      "count": 1
+    },
+    {
+      "rule": "ruff/UP031",
+      "engine": "lint",
+      "file": "scripts/verify-served.py",
+      "fingerprint": "dc6df7020a8b9de7",
+      "count": 1
+    },
+    {
+      "rule": "ruff/UP031",
+      "engine": "lint",
+      "file": "scripts/verify-served.py",
+      "fingerprint": "e59d0278ca34f2f5",
+      "count": 1
+    },
+    {
+      "rule": "ruff/UP031",
+      "engine": "lint",
+      "file": "scripts/verify-served.py",
+      "fingerprint": "f889c996f066e10d",
+      "count": 1
+    },
+    {
+      "rule": "python-formatting",
+      "engine": "format",
+      "file": "simulator/pocket_sim/__main__.py",
+      "fingerprint": "message:eb8329b770c7842a",
+      "count": 1
+    },
+    {
+      "rule": "ruff/I001",
+      "engine": "lint",
+      "file": "simulator/pocket_sim/__main__.py",
+      "fingerprint": "7dbf2a76763eb127",
+      "count": 1
+    },
+    {
+      "rule": "python-formatting",
+      "engine": "format",
+      "file": "simulator/pocket_sim/cli.py",
+      "fingerprint": "message:eb8329b770c7842a",
+      "count": 1
+    },
+    {
+      "rule": "ruff/I001",
+      "engine": "lint",
+      "file": "simulator/pocket_sim/cli.py",
+      "fingerprint": "f534a72c58d19960",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "simulator/pocket_sim/device.py",
+      "fingerprint": "303ca921245f9871",
+      "count": 1
+    },
+    {
+      "rule": "python-formatting",
+      "engine": "format",
+      "file": "simulator/pocket_sim/device.py",
+      "fingerprint": "message:eb8329b770c7842a",
+      "count": 1
+    },
+    {
+      "rule": "ruff/ASYNC230",
+      "engine": "lint",
+      "file": "simulator/pocket_sim/device.py",
+      "fingerprint": "61e7ebc62e3b3cbe",
+      "count": 1
+    },
+    {
+      "rule": "ruff/ASYNC230",
+      "engine": "lint",
+      "file": "simulator/pocket_sim/device.py",
+      "fingerprint": "d6447c827ef06304",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "simulator/pocket_sim/hub.py",
+      "fingerprint": "c32cc1c2dd0c53a0",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "simulator/pocket_sim/hub.py",
+      "fingerprint": "c7e7c9853615adfc",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/swallowed-exception",
+      "engine": "ai-slop",
+      "file": "simulator/pocket_sim/hub.py",
+      "fingerprint": "e2d973ecc9ab000e",
+      "count": 1
+    },
+    {
+      "rule": "complexity/file-too-large",
+      "engine": "code-quality",
+      "file": "simulator/pocket_sim/hub.py",
+      "fingerprint": "message:96b0128c3491727f",
+      "count": 1
+    },
+    {
+      "rule": "complexity/function-too-long",
+      "engine": "code-quality",
+      "file": "simulator/pocket_sim/hub.py",
+      "fingerprint": "051c62f34ed64620",
+      "count": 1
+    },
+    {
+      "rule": "complexity/too-many-params",
+      "engine": "code-quality",
+      "file": "simulator/pocket_sim/hub.py",
+      "fingerprint": "29b36ada7e7459c9",
+      "count": 1
+    },
+    {
+      "rule": "python-formatting",
+      "engine": "format",
+      "file": "simulator/pocket_sim/hub.py",
+      "fingerprint": "message:eb8329b770c7842a",
+      "count": 1
+    },
+    {
+      "rule": "ruff/RUF023",
+      "engine": "lint",
+      "file": "simulator/pocket_sim/hub.py",
+      "fingerprint": "77f9e258419a46b1",
+      "count": 1
+    },
+    {
+      "rule": "ruff/TRY004",
+      "engine": "lint",
+      "file": "simulator/pocket_sim/hub.py",
+      "fingerprint": "0593de6cab346de7",
+      "count": 1
+    },
+    {
+      "rule": "ruff/TRY004",
+      "engine": "lint",
+      "file": "simulator/pocket_sim/hub.py",
+      "fingerprint": "4043ae84cf826f19",
+      "count": 1
+    },
+    {
+      "rule": "ruff/TRY004",
+      "engine": "lint",
+      "file": "simulator/pocket_sim/protocol.py",
+      "fingerprint": "73a15adf807031b8",
+      "count": 1
+    },
+    {
+      "rule": "ruff/TRY004",
+      "engine": "lint",
+      "file": "simulator/pocket_sim/protocol.py",
+      "fingerprint": "89021303678165b1",
+      "count": 1
+    }
+  ]
+}

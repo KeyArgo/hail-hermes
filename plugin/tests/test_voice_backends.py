@@ -168,7 +168,30 @@ async def _transcribe_when_free(stt: HermesSTT, pcm: bytes) -> str:
             await asyncio.sleep(0.01)
 
 
+def _pass_fake_env(monkeypatch):
+    """Fake workers are told what to do via FAKE_* variables; production strips those on purpose.
+
+    Rather than widening the production allow-list for the sake of a test, the test hands its own
+    switches to the child explicitly (#154028 item 2 keeps `child_env` minimal).
+    """
+    import os as _os
+
+    from hail_hermes import audio as _audio
+
+    real = _audio.child_env
+    passthrough = {k: v for k, v in _os.environ.items() if k.startswith("FAKE_")}
+
+    def child_env(extra=None):
+        env = real(extra)
+        env.update(passthrough)
+        env.update({k: v for k, v in _os.environ.items() if k.startswith("FAKE_")})
+        return env
+
+    monkeypatch.setattr(_audio, "child_env", child_env)
+
+
 def _kokoro(tmp_path, monkeypatch, **env):
+    _pass_fake_env(monkeypatch)
     script = _write_worker(tmp_path)
     pidfile = tmp_path / "pids"
     monkeypatch.setenv("FAKE_KOKORO_PIDFILE", str(pidfile))
@@ -182,6 +205,7 @@ def _kokoro(tmp_path, monkeypatch, **env):
 
 
 def _piper(tmp_path, monkeypatch, **env):
+    _pass_fake_env(monkeypatch)
     script = tmp_path / "fake_piper.py"
     script.write_text(FAKE_WORKER)
     pidfile = tmp_path / "piper_pids"

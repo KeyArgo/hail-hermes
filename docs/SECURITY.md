@@ -31,8 +31,10 @@ codes, unknown codes, and more than a handful of pending requests (8 total, 3 pe
 
 `watch_can_change` gates each setting (character, voice, model, session, speak). A key not in
 that map is refused, and the voice setter whitelists its own target key — a client cannot name
-an arbitrary setting. Model changes are limited to models Hermes has already authorised, and a
-provider entry with no concrete model is refused outright: that pairing produced a session that
+an arbitrary setting. Model changes are limited to models this machine can see — the configured default, a local endpoint
+or a cached name — and the plugin reads no credential file to decide that, so a switch can be offered
+for a model your account may not be entitled to; Hermes refuses it at answer time. A provider entry
+with no concrete model is refused outright: that pairing produced a session that
 failed on every turn.
 
 ## Network

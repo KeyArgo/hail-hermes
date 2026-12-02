@@ -5,7 +5,7 @@ Two commands and one switch. You do not copy files anywhere.
 ## 1. Install the plugin
 
 ```bash
-hermes plugins install KeyArgo/hail-hermes --yes-deps --enable
+hermes plugins install inovinlabs/hail-hermes --yes-deps --enable
 ```
 
 That is the real repo — source, tests, watch app and all. One command, dependencies included, plugin
@@ -40,14 +40,31 @@ the pane is the same agent and the same voice.
 The watch app is a separate Android app; the plugin only contains the computer half, and no plugin can
 install a second Android app on your behalf.
 
-Download it: **https://github.com/KeyArgo/hail-hermes/releases/latest** (`hail-wear-*.apk`).
+It ships inside this repo as **[`assets/hail-wear-1.0.0-debug.apk`](assets/hail-wear-1.0.0-debug.apk)**, so
+installing the plugin already put a copy on your machine:
 
-Installing it needs adb with wireless debugging on the watch — there is no Play Store listing yet:
+```bash
+# Windows
+%USERPROFILE%\AppData\Local\hermes\plugins\hail-hermes\assets\hail-wear-1.0.0-debug.apk
+# macOS / Linux
+~/.hermes/plugins/hail-hermes/assets/hail-wear-1.0.0-debug.apk
+```
+
+There is no Play Store listing and no GitHub release, so that file is the only distribution. It is
+**debug-signed**: Android will call it an unknown developer, and Play Protect may ask you to confirm.
+That is expected for a sideloaded build.
+
+Installing it needs adb with wireless debugging on the watch:
 
 ```bash
 adb connect <watch-ip>:<port>        # the port is shown in the watch's developer options
-adb install -r hail-wear-tonight.apk
+adb install -r hail-wear-1.0.0-debug.apk
 ```
+
+Requires **Wear OS 3 or newer** (the APK's `minSdk` is 30 — Galaxy Watch 4 and later). To build it
+yourself instead, you need a JDK, the Android SDK (platform 35) and `cd wear && ./gradlew
+:app:assembleDebug`; a machine with only a Java *runtime* will fail with
+`Toolchain installation … does not provide the required capabilities: [JAVA_COMPILER]`.
 
 Then, with the app on the watch:
 

@@ -1,0 +1,15 @@
+{
+  "name": "pane-shot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Screenshots of the panel, generated from the panel: bundles the real plugin.js with the stand-in SDK, renders it in headless Chrome and captures each tab. Dev-only, not shipped, and deliberately without a browser-driving dependency.",
+  "scripts": {
+    "shots": "node shot.mjs ../.."
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  }
+}

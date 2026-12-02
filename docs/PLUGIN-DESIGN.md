@@ -38,9 +38,11 @@ session, speak. Anything else returns `not_allowed` ("Change this on your comput
 
 **Models on the wrist are presets, not the whole catalogue** (owner, 2026-11-07): the pane picks
 up to **five** models (`watch_model_presets`, as `source::model`), and the watch can only switch
-between those five. They must be models **Hermes has already authorised** — an API key in `.env`,
-an OAuth login in `auth.json`, or a local server that needs no key. The hub drops anything else
-rather than offering a choice that would fail later.
+between those five. They must be models **this machine can see** — the configured default, a local
+endpoint, or a name Hermes has cached. Visible is not the same as authorised: since the plugin reads
+no credential file (catalog rule 11) it cannot know what your account may use, so it offers the name
+and Hermes answers whether it can. The hub still drops a preset whose model has disappeared entirely,
+because offering a model that no longer exists is a guaranteed failure.
 
 ## 3. Protocol additions (v2, additive, opt-in via `hello.settings = 1`)
 

@@ -1,0 +1,53 @@
+name: checks
+
+# The honest lane: what actually runs on this repo, and what a reviewer can trust.
+#
+# It replaces two workflows (`Android`, `WearOS`) that had never once passed — they died 18 seconds
+# in, long before reaching this project's code, because they asked `sdkmanager` for a package Google
+# has since removed (`tools`). A red X on the front page of a repo whose pitch is "it works" costs
+# more than having no badge at all, so the push-triggered lane now proves the things that ARE green:
+# the Python suites and the desktop-pane harness. The APK build moved to `apk.yml`, which runs only
+# when somebody asks for it.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    name: python suites
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install "./plugin[test,yaml]" "pytest-asyncio>=0.24"
+      - name: Test
+        # `simulator` is on the path because its tests import `pocket_sim` by name, and the plugin is
+        # because these are plugin tests run from the repo root.
+        env:
+          PYTHONPATH: plugin:simulator
+        run: python -m pytest plugin/tests simulator/tests -q -o addopts=""
+
+  pane:
+    name: pane harness
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install
+        working-directory: tools/pane_jsdom
+        run: npm install --no-audit --no-fund
+      - name: Run
+        # The harness exits non-zero when the bundle fails to load, which is the check this repo
+        # needed most: it used to pass while loading nothing at all.
+        working-directory: tools/pane_jsdom
+        run: node run.mjs ../..

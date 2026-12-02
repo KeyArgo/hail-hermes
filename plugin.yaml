@@ -1,7 +1,7 @@
 name: hail-hermes
 label: Hail Hermes
 kind: standalone
-version: "1.0.0"
+version: "1.0.0-dev.4"
 manifest_version: 2
 api_version: 1
 author: Argo
@@ -19,3 +19,10 @@ provides_tools:
   - device_haptic
   - device_battery
 provides_hooks: []
+
+# Speech-to-text for the watch and the pane's talk button. Hermes core resolves STT through
+# tools.transcription_tools, whose default provider is local faster-whisper; without that package the
+# hub receives audio and answers "transcription failed", which from the wrist looks like a dead app.
+python_dependencies:
+  - "faster-whisper>=1.0,<2"
+  - "websockets>=12,<16"
