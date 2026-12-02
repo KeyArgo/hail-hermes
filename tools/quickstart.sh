@@ -8,7 +8,7 @@ profile_args=()
 if [ -n "${HAIL_PROFILE:-}" ]; then profile_args=(-p "$HAIL_PROFILE"); fi
 
 echo "1/4 installing the plugin from the published build…"
-hermes "${profile_args[@]}" plugins install "${HAIL_SOURCE:-KeyArgo/hail-hermes-dev}" \
+hermes "${profile_args[@]}" plugins install "${HAIL_SOURCE:-inovinlabs/hail-hermes}" \
   --yes-deps --enable --force 2>&1 | grep -E "Installed|installed|already|error|Error" | tail -2
 
 echo "2/4 starting the hub…"

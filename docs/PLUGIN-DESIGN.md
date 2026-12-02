@@ -5,8 +5,7 @@ customizable; the watch is first-class and can change plugin settings itself; in
 effortless; **any** model works (Hermes subscription, local LM Studio/Ollama/vLLM, free hosted)
 and switching is trivial; real jobs are "will it rain?" and "continue the project I started days ago".
 
-Sources: Claude Code (full design, `work/design-claude.md`), Codex (blocked by its own sandbox —
-no design produced), spark-ab and spark-e (in flight). Decisions below are mine, grounded in the
+Sources: several independent design passes. Decisions below are mine, grounded in the
 real code and last night's reliability work.
 
 ## 1. The pane: five tabs, three depths
@@ -68,7 +67,7 @@ Each entry is tagged `local` / `free` / `subscription`; offline sources are grey
 ("LM Studio isn't running"). Switching applies on the **next** turn, never mid-turn, and the pane
 must stop saying "restart required".
 
-**Counterpoint from Codex (its sandbox blocked the repo, so this is scope advice only):** use one
+**Counterpoint from a second review (scope advice only):** use one
 generic OpenAI-compatible endpoint as the mechanism, and treat LM Studio / Ollama / vLLM / OpenRouter
 as *presets that fill in a URL*, not as four separate integrations. That is less code, less risk, and
 the same user experience. Adopted: presets are convenience; the engine underneath is one endpoint type.

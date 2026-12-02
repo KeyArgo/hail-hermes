@@ -38,8 +38,8 @@ def _check(check_id: str, ok: bool, label: str, detail: str = "", fix: str | Non
 def lan_address() -> str:
     """The address a watch on the same Wi-Fi has to use.
 
-    Deliberately not `gethostname().resolve()`: that returns 127.0.0.1 or a Tailscale address on this
-    machine, and both are wrong for a watch. Opening a UDP socket to a public address makes the OS pick
+    Deliberately not `gethostname().resolve()`: that returns 127.0.0.1 or a VPN address on some
+    machines, and both are wrong for a watch. Opening a UDP socket to a public address makes the OS pick
     the interface it would actually route through, without sending a packet.
     """
     probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -79,7 +79,7 @@ def tcp_open(host: str, port: int, timeout: float = 2.0) -> bool:
 def firewall_rule_exists(port: int) -> bool | None:
     """True only when a rule actually covers this port, inbound, on TCP.
 
-    Checking the rule's name alone was a false pass (Codex, review of 2026-11-15): an old rule called
+    Checking the rule's name alone was a false pass (review of 2026-11-15): an old rule called
     "Hail Hermes" that allows a different port, or only outbound traffic, would read as healthy — and
     autofix would then never add the rule that is actually needed.
     """
@@ -335,7 +335,7 @@ def run_checks(
         "speech", have_stt, "Speech-to-text is installed",
         "faster-whisper is present" if have_stt
         else "faster-whisper is missing, so the watch would hear you and answer nothing",
-        "reinstall with dependencies: hermes plugins install KeyArgo/hail-hermes-dev --yes-deps --force",
+        "reinstall with dependencies: hermes plugins install inovinlabs/hail-hermes --yes-deps --force",
     ))
 
     return checks

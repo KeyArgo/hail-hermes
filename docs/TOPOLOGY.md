@@ -10,7 +10,7 @@ talks to Hermes. Nothing on the watch talks to a model directly.
   │                            │  playback ← 24 kHz reply audio
   └──────────┬─────────────────┘
              │  Wi-Fi, same network as the computer (cleartext, LAN only)
-             │  ws://192.168.4.38:8767/pocket      (this machine today)
+             │  ws://192.168.1.38:8767/pocket      (this machine today)
              │  first frame: hello {device_id, kind:"wear", caps{push,haptic,battery}}
              │  then: audio_start → binary PCM → audio_end
              │  replies: transcript · state · audio_start/audio_end · notify · haptic
@@ -67,7 +67,7 @@ shows the same address in its **Connect a watch** card.
 | Item | Value |
 |---|---|
 | Hub | `0.0.0.0:8767`, paths `/pocket` `/control` `/status` |
-| LAN address to give the watch | `192.168.4.38:8767` today (also a Tailscale `100.x` address — do **not** give that to the watch) |
+| LAN address to give the watch | `192.168.1.38:8767` today (not a VPN address — the watch cannot reach that) |
 | State directory | `%LOCALAPPDATA%\hermes\hail-hermes\` |
 | Control token | `<state>/control.token` (bearer, local only) |
 | Hub log | `<state>/hub.log` — every connect, STT result and turn timing |

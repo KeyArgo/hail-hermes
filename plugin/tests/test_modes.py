@@ -19,7 +19,7 @@ SAMPLE_SESSIONS_TABLE = """\
 Title                     Workspace     Last Active   ID
 ──────────────────────────────────────────────────────────────────────
 Refactor auth module      /work/app     5m ago        20260419_100000_a1
-Weekly grocery list       /home/dev     2d ago        20260417_093000_b2
+Weekly grocery list       /home/user     2d ago        20260417_093000_b2
 Morning standup notes     ~/notes       yesterday     sess_standup_03
 … 4 more not shown
 """
@@ -117,7 +117,7 @@ def test_parse_sessions_table():
     items = parse_sessions_table(SAMPLE_SESSIONS_TABLE)
     assert items == [
         {"id": "20260419_100000_a1", "title": "Refactor auth module", "age": "5m ago", "folder": "/work/app"},
-        {"id": "20260417_093000_b2", "title": "Weekly grocery list", "age": "2d ago", "folder": "/home/dev"},
+        {"id": "20260417_093000_b2", "title": "Weekly grocery list", "age": "2d ago", "folder": "/home/user"},
         {"id": "sess_standup_03", "title": "Morning standup notes", "age": "yesterday", "folder": "~/notes"},
     ]
 

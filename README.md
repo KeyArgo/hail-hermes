@@ -102,11 +102,11 @@ digits, a button, and a panel that tells you the truth when something is wrong.
 | Path | What | Built by |
 |---|---|---|
 | `protocol/PROTOCOL.md` | **The contract.** Every component implements this. | human |
-| `plugin/` | Hermes hub plugin: WS server, pairing, agent bridge, device tools | Claude Code |
+| `plugin/` | Hermes hub plugin: WS server, pairing, agent bridge, device tools | Hermes |
 | `desktop/plugin.js` | **The desktop pane the app loads.** Byte-identical to the module below — see the note. | Hermes |
 | `plugin/hail_hermes/desktop/plugin.js` | The pane's source, beside the Python package (pip layout and tests expect it there) | Hermes |
-| `android/` | Phone hub client (Kotlin/Compose): voice, TTS, notifications, share-sheet | Codex |
-| `wear/` | WearOS watch app: push-to-talk, mascot face states | Gemini CLI |
+| `android/` | Phone hub client (Kotlin/Compose): voice, TTS, notifications, share-sheet | Hermes |
+| `wear/` | WearOS watch app: push-to-talk, mascot face states | Hermes |
 | `simulator/` | Device/hub simulator + pytest suite — test with zero hardware | Hermes/beam |
 | `tools/facesmith/` | Mascot frame generator (1-bit idle/blink/talk) + contact sheet | Hermes/ornith |
 

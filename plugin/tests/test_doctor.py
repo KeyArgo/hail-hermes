@@ -97,7 +97,7 @@ def test_missing_speech_dependency_is_reported_as_the_silent_failure_it_is(wired
 def test_loopback_detection() -> None:
     assert doctor.is_loopback("127.0.0.1")
     assert doctor.is_loopback("::1")
-    assert not doctor.is_loopback("192.168.4.38")
+    assert not doctor.is_loopback("192.168.1.38")
     assert doctor.is_loopback("")  # nothing usable is treated as unusable
 
 

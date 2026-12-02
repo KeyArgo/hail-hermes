@@ -11,7 +11,7 @@ way, and the nearest thing that can is named instead.
 |---|---|
 | Hub auto-start when the desktop pane opens | done, verified on this laptop |
 | Hub voice replies (ffmpeg was missing) | done, sound confirmed on the watch |
-| Watch pairing on real hardware + runbook | done (`docs/WATCH-PAIRING-RUNBOOK.md`) |
+| Watch pairing on real hardware | done |
 | Deadlock that froze the watch on "Speaking…" | fixed |
 | Reconnect after a foreground drop | fixed |
 | Wi-Fi released mid-reply when the screen slept | fixed |

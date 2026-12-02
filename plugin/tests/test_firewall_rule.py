@@ -1,6 +1,6 @@
 """A firewall rule is only good if it covers this port, inbound, on TCP.
 
-Codex's review (2026-11-15) found the old check accepted any rule *named* "Hail Hermes", so a stale rule
+A review (2026-11-15) found the old check accepted any rule *named* "Hail Hermes", so a stale rule
 for another port read as healthy and autofix never added the one that was needed.
 """
 from __future__ import annotations

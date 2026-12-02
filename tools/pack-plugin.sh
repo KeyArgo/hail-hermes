@@ -5,7 +5,7 @@
 # expects loadable code *beside* it (__init__.py or desktop/plugin.js). The source repo keeps a pip
 # layout (plugin/hail_hermes/...) because that is what the tests import, and rewriting it would break
 # 300+ imports for no product gain. So the repo ships sources and this script emits the exact
-# directory the installer wants — the same flattening tools/deploy-plugin.sh does locally.
+# directory the installer wants — the same flattening a local install does.
 set -euo pipefail
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 out="${1:-$repo/build/plugin-dist}"
