@@ -553,6 +553,13 @@ def _pid_cmdline(pid: int) -> str:
     return (out.stdout or "").strip()
 
 
+def _pid_running(pid: int) -> bool:
+    """Is the recorded hub pid running at all? A cheap kernel question, asked before anything slow."""
+    from hail_hermes.autostart import _process_exists
+
+    return _process_exists(pid)
+
+
 def _pid_alive(pid: int) -> bool:
     """Is that pid still running? autostart already knows how to ask without killing anything."""
     from hail_hermes.autostart import _process_exists
@@ -1287,6 +1294,10 @@ def restart_hub() -> dict[str, Any]:
     state_dir = _resolve_state_dir()
     directory = Store(state_dir).dir
     pid = _live_pid(state_dir)
+    if pid is not None and not _pid_running(pid):
+        # The recorded hub is already gone: nothing to stop, and asking Windows for a dead pid's command
+        # line costs seconds. Clean up and start a fresh one.
+        pid = None
     if pid is not None:
         from hail_hermes.autostart import looks_like_hub
 
