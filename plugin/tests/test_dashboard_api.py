@@ -6,6 +6,7 @@ import base64
 import concurrent.futures
 import importlib
 import json
+import os
 import sys
 import threading
 import time
@@ -471,6 +472,7 @@ def _fake_restart_gates(monkeypatch, api_module) -> tuple[list, list]:
     """The parts of restart_hub beyond the pid: nothing is really killed and no hub really starts."""
     kills: list[tuple[int, int]] = []
     monkeypatch.setattr(api_module.os, "kill", lambda pid, sig: kills.append((pid, sig)))
+    monkeypatch.setattr(api_module, "_pid_running", lambda pid: True)
     monkeypatch.setattr(api_module, "_pid_alive", lambda pid: False)
     ensured: list = []
     monkeypatch.setattr(api_module, "ensure_hub", lambda state_dir: ensured.append(state_dir) or True)
@@ -503,6 +505,7 @@ def test_doctor_checks_the_port_the_hub_actually_listens_on(monkeypatch, api_mod
     assert seen == [9310, 9310, 9310]
 
 
+@pytest.mark.skipif(os.name == "nt", reason="the ps probe is the POSIX path; Windows has its own test below")
 def test_restart_hub_reads_the_command_line_with_ps_when_proc_is_missing(monkeypatch, api_module, tmp_path):
     """macOS has no /proc, so a restart there used to refuse its own hub as 'not a hail_hermes process'."""
     (tmp_path / "live.json").write_text(json.dumps({"pid": 4242}), encoding="utf-8")
@@ -574,3 +577,16 @@ def test_pane_memory_still_honours_a_configured_memory_path(api_module, tmp_path
     assert res["ok"] is True and res["path"] == str(custom)
     assert "bin night is Tuesday" in custom.read_text(encoding="utf-8")
     assert not (tmp_path / "quick-memory.md").exists()
+
+
+def test_restart_does_not_probe_a_hub_that_is_already_gone(monkeypatch, api_module, tmp_path):
+    """A dead recorded pid needs no command-line lookup (seconds on Windows) and no kill."""
+    (tmp_path / "live.json").write_text(json.dumps({"pid": 4242}), encoding="utf-8")
+    fake = FakeSubprocess("")
+    monkeypatch.setattr(api_module, "subprocess", fake)
+    kills, ensured = _fake_restart_gates(monkeypatch, api_module)
+    monkeypatch.setattr(api_module, "_pid_running", lambda pid: False)
+
+    assert api_module.restart_hub() == {"ok": True, "started": True}
+    assert fake.commands == [] and kills == []
+    assert ensured == [str(tmp_path)]
