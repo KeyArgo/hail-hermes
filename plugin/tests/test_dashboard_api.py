@@ -444,3 +444,133 @@ def test_two_endpoint_adds_at_once_keep_both(monkeypatch, api_module):
     for t in threads:
         t.join()
     assert sorted(real_read(api_module._resolve_state_dir())["quick_endpoints"]) == urls
+
+
+# -- the doctor and the restart-hub button, on every platform -----------------------------
+
+
+class FakeSubprocess:
+    """Just enough of the subprocess module: record the argv, answer with text.
+
+    Used instead of patching the real module so a test never inherits another test's fake.
+    """
+
+    SubprocessError = Exception
+    CREATE_NO_WINDOW = 0x08000000
+
+    def __init__(self, output: str = "") -> None:
+        self.output = output
+        self.commands: list[list[str]] = []
+
+    def run(self, args, capture_output=True, text=True, timeout=None, **kwargs):
+        self.commands.append(list(args))
+        return types.SimpleNamespace(stdout=self.output, returncode=0)
+
+
+def _fake_restart_gates(monkeypatch, api_module) -> tuple[list, list]:
+    """The parts of restart_hub beyond the pid: nothing is really killed and no hub really starts."""
+    kills: list[tuple[int, int]] = []
+    monkeypatch.setattr(api_module.os, "kill", lambda pid, sig: kills.append((pid, sig)))
+    monkeypatch.setattr(api_module, "_pid_alive", lambda pid: False)
+    ensured: list = []
+    monkeypatch.setattr(api_module, "ensure_hub", lambda state_dir: ensured.append(state_dir) or True)
+    return kills, ensured
+
+
+def test_doctor_checks_the_port_the_hub_actually_listens_on(monkeypatch, api_module, tmp_path):
+    """A hub on a non-default port must not read as 'nothing answered on 127.0.0.1:8767'."""
+    from hail_hermes import doctor
+
+    (tmp_path / "live.json").write_text(json.dumps({"port": 9310}), encoding="utf-8")
+    seen: list[int] = []
+
+    def fake_run_checks(*, port=8767, state_dir=None):
+        seen.append(port)
+        return []
+
+    def fake_autofix(*, port=8767, state_dir=None):
+        seen.append(port)
+        return []
+
+    monkeypatch.setattr(doctor, "run_checks", fake_run_checks)
+    monkeypatch.setattr(doctor, "autofix", fake_autofix)
+    monkeypatch.setattr(doctor, "lan_address", lambda: "192.168.1.50")
+
+    api_module.connection_doctor()
+    api_module.connection_doctor_fix()
+
+    # Two checks in /doctor, one autofix plus one checks run in /doctor/fix.
+    assert seen == [9310, 9310, 9310]
+
+
+def test_restart_hub_reads_the_command_line_with_ps_when_proc_is_missing(monkeypatch, api_module, tmp_path):
+    """macOS has no /proc, so a restart there used to refuse its own hub as 'not a hail_hermes process'."""
+    (tmp_path / "live.json").write_text(json.dumps({"pid": 4242}), encoding="utf-8")
+    monkeypatch.setattr(api_module, "_PROC_ROOT", tmp_path / "no-proc")
+    fake = FakeSubprocess("/usr/bin/python3 -m hail_hermes serve\n")
+    monkeypatch.setattr(api_module, "subprocess", fake)
+    kills, ensured = _fake_restart_gates(monkeypatch, api_module)
+
+    assert api_module.restart_hub() == {"ok": True, "started": True}
+    assert fake.commands == [["ps", "-o", "command=", "-p", "4242"]]
+    assert kills == [(4242, api_module.signal.SIGTERM)]
+    assert ensured == [str(tmp_path)]
+
+
+def test_restart_hub_still_refuses_another_program_without_proc(monkeypatch, api_module, tmp_path):
+    (tmp_path / "live.json").write_text(json.dumps({"pid": 4242}), encoding="utf-8")
+    monkeypatch.setattr(api_module, "_PROC_ROOT", tmp_path / "no-proc")
+    monkeypatch.setattr(api_module, "subprocess", FakeSubprocess("/usr/bin/python3 -m http.server\n"))
+    kills, ensured = _fake_restart_gates(monkeypatch, api_module)
+
+    refused = api_module.restart_hub()
+
+    assert refused["ok"] is False and "not a hail_hermes process" in refused["error"]
+    assert kills == [] and ensured == []
+
+
+def test_pid_cmdline_asks_windows_for_the_command_line(monkeypatch, api_module, tmp_path):
+    """Windows keeps no /proc; the command line comes from the OS's own process list."""
+    monkeypatch.setattr(api_module, "_PROC_ROOT", tmp_path / "no-proc")
+    monkeypatch.setattr(api_module.os, "name", "nt")
+    fake = FakeSubprocess("python.exe -m hail_hermes serve\n")
+    monkeypatch.setattr(api_module, "subprocess", fake)
+
+    line = api_module._pid_cmdline(4242)
+
+    assert "hail_hermes" in line
+    [args] = fake.commands
+    assert args[0] == "powershell"
+    assert "Get-CimInstance Win32_Process" in args[-1] and "ProcessId=4242" in args[-1]
+
+
+def test_pane_memory_writes_the_plugins_own_file_not_hermes_memory(api_module, tmp_path, monkeypatch):
+    """Appending raw lines to core's MEMORY.md skipped its entry format and safety scan (#154028)."""
+    hermes_home = tmp_path / "hermes-home"
+    core_memory = hermes_home / "profiles" / "default" / "memories" / "MEMORY.md"
+    core_memory.parent.mkdir(parents=True)
+    core_memory.write_text("# Existing\n- old entry\n", encoding="utf-8")
+    monkeypatch.setenv("HERMES_HOME", str(hermes_home))
+
+    res = api_module.post_memory({"fact": "the van needs a new fan belt"})
+
+    ours = tmp_path / "quick-memory.md"
+    assert res["ok"] is True
+    assert "the van needs a new fan belt" in ours.read_text(encoding="utf-8")
+    assert res["path"] == str(ours)
+    assert core_memory.read_text(encoding="utf-8") == "# Existing\n- old entry\n"
+    assert not (hermes_home / "memories" / "MEMORY.md").exists()
+
+
+def test_pane_memory_still_honours_a_configured_memory_path(api_module, tmp_path):
+    """An owner who points memory_path somewhere on purpose gets that file, not ours."""
+    from hail_hermes.settings import update_settings
+
+    custom = tmp_path / "notes" / "remembered.md"
+    update_settings(tmp_path, {"memory_path": str(custom)})
+
+    res = api_module.post_memory({"fact": "bin night is Tuesday"})
+
+    assert res["ok"] is True and res["path"] == str(custom)
+    assert "bin night is Tuesday" in custom.read_text(encoding="utf-8")
+    assert not (tmp_path / "quick-memory.md").exists()

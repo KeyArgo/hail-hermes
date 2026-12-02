@@ -14,7 +14,7 @@ from .protocol import DEFAULT_PORT
 
 from . import filelock
 from .control import ControlClient
-from .store import Store, atomic_write
+from .store import Store, atomic_write, ensure_owner_only
 
 
 class HubStartError(RuntimeError):
@@ -186,6 +186,8 @@ def ensure_hub(
     lock_path = directory / "autostart.lock"
     pid_path = directory / "autostart.pid"
     log_path = directory / "hub.log"
+    # Created owner-only before anything opens it in append mode, which would use the umask.
+    ensure_owner_only(log_path)
 
     with lock_path.open("a+") as lock:
         filelock.lock(lock)
@@ -264,20 +266,83 @@ def ensure_hub(
             filelock.unlock(lock)
 
 
+# Where Linux keeps per-process detail. A module attribute rather than a literal so a test can point it
+# at a scratch directory instead of needing a real hub process.
+_PROC_ROOT = Path("/proc")
+
+
+def _run_probe(argv: list[str]) -> str:
+    """Run a short read-only probe and return its stdout, or "" when it cannot run."""
+    try:
+        out = subprocess.run(argv, capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return (out.stdout or "").strip()
+
+
+def _process_command(pid: int) -> str:
+    """The command line of a running process, or "" when it cannot be read.
+
+    Windows has no /proc and no `ps`, and `wmic` is missing on recent builds, so both Windows probes are
+    tried. macOS and other POSIX systems answer through `ps -o command=`.
+    """
+    if pid <= 0:
+        return ""
+    if sys.platform == "win32":
+        for argv in (
+            ["wmic", "process", "where", f"processid={pid}", "get", "commandline"],
+            ["powershell", "-NoProfile", "-Command",
+             f"(Get-CimInstance Win32_Process -Filter 'ProcessId={pid}').CommandLine"],
+        ):
+            lines = [line.strip() for line in _run_probe(argv).splitlines()
+                     if line.strip() and line.strip() != "CommandLine"]
+            if lines:
+                return " ".join(lines)
+        return ""
+    if sys.platform == "darwin":
+        return _run_probe(["ps", "-o", "command=", "-p", str(pid)])
+    try:
+        raw = (_PROC_ROOT / str(pid) / "cmdline").read_bytes()
+    except OSError:
+        return _run_probe(["ps", "-o", "command=", "-p", str(pid)])
+    return raw.replace(b"\x00", b" ").decode("utf-8", errors="replace").strip()
+
+
+def _is_hub_process(pid: int) -> bool:
+    """Is this pid really Hail Hermes? Nothing is killed until this says yes.
+
+    The recorded pid — or whoever holds the port — may belong to an unrelated program by now, because
+    pids are recycled. Taking that program down is a far worse outcome than leaving a stale hub alone.
+    """
+    return looks_like_hub(_process_command(pid))
+
+
+def looks_like_hub(command: str) -> bool:
+    """Does this command line start a Hail Hermes hub, however it was launched?"""
+    command = command.lower()
+    if "hail_hermes" in command:
+        return True
+    # The usual launch is `hermes hail --state-dir <dir> serve`, which never names the module.
+    words = command.replace("\\", " ").replace("/", " ").split()
+    return "hail" in words and "serve" in words
+
+
 def _listener_pid(port: int) -> int | None:
     """Whoever is listening on the hub port, whatever started it."""
-    import subprocess
-    import sys
-
     try:
         if sys.platform == "win32":
-            out = subprocess.run(["netstat", "-ano"], capture_output=True, text=True, timeout=20).stdout
+            out = _run_probe(["netstat", "-ano"])
             for line in out.splitlines():
                 parts = line.split()
                 if len(parts) >= 5 and parts[1].endswith(f":{port}") and "LISTENING" in line:
                     return int(parts[-1])
+        elif sys.platform == "darwin":
+            # macOS ships no `ss`; lsof with -t prints bare pids, one per line.
+            for line in _run_probe(["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"]).splitlines():
+                if line.strip().isdigit():
+                    return int(line.strip())
         else:
-            out = subprocess.run(["ss", "-ltnp"], capture_output=True, text=True, timeout=20).stdout
+            out = _run_probe(["ss", "-ltnp"])
             for line in out.splitlines():
                 if f":{port} " in line and "pid=" in line:
                     return int(line.split("pid=")[1].split(",")[0])
@@ -300,16 +365,28 @@ def restart_hub(state_dir: str | Path | None, *, timeout: float = 30.0) -> dict[
     directory = Store(state_dir).dir
     pid_path = directory / "autostart.pid"
     stopped = False
-    pid: int | None = None
+    refused: list[str] = []
     try:
-        pid = int(pid_path.read_text().strip())
+        recorded = int(pid_path.read_text().strip())
     except Exception:
-        pid = None
-    if pid is None or not _process_exists(pid):
-        # A hub started from a shortcut or from `hermes hail serve` never writes autostart.pid,
-        # which is why `hermes hail restart` used to report stopped=false and change nothing.
-        pid = _listener_pid(DEFAULT_PORT)
-    if pid and _process_exists(pid):
+        recorded = None
+    candidates: list[int] = []
+    if recorded and _process_exists(recorded):
+        candidates.append(recorded)
+    # A hub started from a shortcut or from `hermes hail serve` never writes autostart.pid,
+    # which is why `hermes hail restart` used to report stopped=false and change nothing.
+    listener = _listener_pid(DEFAULT_PORT)
+    if listener and listener not in candidates and _process_exists(listener):
+        candidates.append(listener)
+    pid: int | None = None
+    for candidate in candidates:
+        if _is_hub_process(candidate):
+            pid = candidate
+            break
+        # A recycled pid belongs to somebody else now. Killing it would take down an unrelated program;
+        # saying so is the honest outcome.
+        refused.append(f"left pid {candidate} alone: it is not a Hail Hermes process")
+    if pid:
         try:
             if sys.platform == "win32":
                 subprocess.run(["taskkill", "/F", "/PID", str(pid)],
@@ -327,4 +404,9 @@ def restart_hub(state_dir: str | Path | None, *, timeout: float = 30.0) -> dict[
     except Exception:
         pass
     started = ensure_hub(state_dir, timeout=timeout)
-    return {"stopped": stopped, "pid": pid, "started": started, "answers": _answers(directory)}
+    result: dict[str, object] = {
+        "stopped": stopped, "pid": pid, "started": started, "answers": _answers(directory),
+    }
+    if refused:
+        result["note"] = "; ".join(refused)
+    return result

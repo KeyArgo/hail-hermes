@@ -148,6 +148,11 @@ class Client:
     def __init__(self, ws, hub: PocketHub):
         self.ws = ws
         self.hub = hub
+        # Messages read ahead while a pairing helper waits for the connect-time settings push.
+        # They are handed back to the test, in order, before the socket is read again.
+        self._read_ahead: list[Any] = []
+        # The settings push the hub sent right after the welcome, if a helper consumed it.
+        self.connect_settings: dict | None = None
 
     @classmethod
     @contextlib.asynccontextmanager
@@ -163,8 +168,26 @@ class Client:
         await self.ws.send(data)
 
     async def recv(self, timeout: float = TIMEOUT):
+        if self._read_ahead:
+            return self._read_ahead.pop(0)
         raw = await asyncio.wait_for(self.ws.recv(), timeout)
         return raw if isinstance(raw, bytes) else json.loads(raw)
+
+    async def read_connect_settings(self) -> dict:
+        """Wait for the settings push the hub sends once, right after the welcome.
+
+        Anything sent between the welcome and that push (the mode, slots and character messages a
+        client asked for with ``modes``) is kept and handed back to the test, so the helper does
+        not hide messages from it.
+        """
+        kept: list[Any] = []
+        while True:
+            msg = await self.recv()
+            if isinstance(msg, dict) and msg.get("type") == "settings":
+                self._read_ahead.extend(kept)
+                self.connect_settings = msg
+                return msg
+            kept.append(msg)
 
     async def expect(self, type_: str, timeout: float = TIMEOUT) -> dict:
         msg = await self.recv(timeout)
@@ -209,6 +232,9 @@ class Client:
         assert result["device_id"] == device_id
         token = (await self.expect("paired"))["token"]
         welcome = await self.expect("welcome")
+        # The hub pushes settings once, right after the welcome. Consume it here so a test that
+        # pairs does not trip over an expected message it never asked for.
+        await self.read_connect_settings()
         return device_id, token, welcome
 
 

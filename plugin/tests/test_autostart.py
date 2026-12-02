@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import concurrent.futures
+import signal
+import subprocess
 import threading
 
 import pytest
@@ -169,3 +171,161 @@ def test_blocked_launcher_without_hermes_source_reports_the_error(tmp_path, monk
 
     with pytest.raises(autostart.HubStartError, match="Application Control"):
         autostart.ensure_hub(tmp_path)
+
+
+def _answer(argv, stdout="", stderr=""):
+    return subprocess.CompletedProcess(argv, 0, stdout, stderr)
+
+
+def test_listener_pid_uses_lsof_on_macos(monkeypatch):
+    # macOS has no `ss`; asking for it returned nothing and restart forgot the hub was there.
+    calls = []
+
+    def fake_run(argv, **kwargs):
+        calls.append(list(argv))
+        return _answer(argv, stdout="4321\n")
+
+    monkeypatch.setattr(autostart.sys, "platform", "darwin")
+    monkeypatch.setattr(autostart.subprocess, "run", fake_run)
+
+    assert autostart._listener_pid(8767) == 4321
+    assert calls == [["lsof", "-nP", "-iTCP:8767", "-sTCP:LISTEN", "-t"]]
+
+
+def test_listener_pid_keeps_ss_on_linux(monkeypatch):
+    line = 'LISTEN 0 128 0.0.0.0:8767 0.0.0.0:* users:(("python3",pid=777,fd=7))\n'
+    calls = []
+
+    def fake_run(argv, **kwargs):
+        calls.append(list(argv))
+        return _answer(argv, stdout=line)
+
+    monkeypatch.setattr(autostart.sys, "platform", "linux")
+    monkeypatch.setattr(autostart.subprocess, "run", fake_run)
+
+    assert autostart._listener_pid(8767) == 777
+    assert calls[0] == ["ss", "-ltnp"]
+
+
+def test_listener_pid_keeps_netstat_on_windows(monkeypatch):
+    line = "  TCP    0.0.0.0:8767           0.0.0.0:0              LISTENING       5150\n"
+
+    monkeypatch.setattr(autostart.sys, "platform", "win32")
+    monkeypatch.setattr(autostart.subprocess, "run", lambda argv, **kwargs: _answer(argv, stdout=line))
+
+    assert autostart._listener_pid(8767) == 5150
+
+
+def test_windows_command_line_falls_back_to_powershell(monkeypatch):
+    # `wmic` is gone from recent Windows builds, so the second probe has to carry it.
+    probes = []
+
+    def fake_run(argv, **kwargs):
+        probes.append(list(argv))
+        if argv[0] == "wmic":
+            raise OSError("not found")
+        return _answer(argv, stdout='"C:\\hermes\\bin\\hermes.EXE" hail --state-dir x serve\n')
+
+    monkeypatch.setattr(autostart.sys, "platform", "win32")
+    monkeypatch.setattr(autostart.subprocess, "run", fake_run)
+
+    assert "hail" in autostart._process_command(99)
+    assert [probe[0] for probe in probes] == ["wmic", "powershell"]
+
+
+def test_macos_command_line_comes_from_ps(monkeypatch):
+    calls = []
+
+    def fake_run(argv, **kwargs):
+        calls.append(list(argv))
+        return _answer(argv, stdout="/usr/bin/python3 -m hail_hermes serve\n")
+
+    monkeypatch.setattr(autostart.sys, "platform", "darwin")
+    monkeypatch.setattr(autostart.subprocess, "run", fake_run)
+
+    assert autostart._process_command(99) == "/usr/bin/python3 -m hail_hermes serve"
+    assert calls == [["ps", "-o", "command=", "-p", "99"]]
+
+
+def _fake_proc_root(tmp_path, pid, cmdline):
+    """A /proc-shaped scratch tree holding one process's command line."""
+    directory = tmp_path / "proc" / str(pid)
+    directory.mkdir(parents=True)
+    (directory / "cmdline").write_bytes(cmdline)
+    return tmp_path / "proc"
+
+
+def _restart_fixture(tmp_path, monkeypatch, *, recorded, listener, cmdline):
+    state = tmp_path / "state"
+    state.mkdir()
+    if recorded is not None:
+        (state / "autostart.pid").write_text(f"{recorded}\n")
+    monkeypatch.setattr(autostart.sys, "platform", "linux")
+    monkeypatch.setattr(autostart, "_PROC_ROOT", _fake_proc_root(tmp_path, recorded or listener, cmdline))
+    monkeypatch.setattr(autostart, "_process_exists", lambda pid: True)
+    monkeypatch.setattr(autostart, "_listener_pid", lambda port: listener)
+    kills = []
+    monkeypatch.setattr(autostart.os, "kill", lambda pid, sig: kills.append((pid, sig)))
+    ensured = []
+    monkeypatch.setattr(
+        autostart, "ensure_hub", lambda state_dir, timeout=30.0: ensured.append(state_dir) or False
+    )
+    return state, kills, ensured
+
+
+def test_restart_refuses_a_recorded_pid_that_is_not_the_hub(tmp_path, monkeypatch):
+    # Pids are recycled: that number can be somebody's editor by now, and killing it is unforgivable.
+    state, kills, ensured = _restart_fixture(
+        tmp_path, monkeypatch, recorded=4242, listener=None,
+        cmdline=b"/usr/bin/vim\x00notes.txt\x00",
+    )
+
+    result = autostart.restart_hub(state)
+
+    assert kills == []
+    assert result["stopped"] is False
+    assert result["pid"] is None
+    assert "4242" in str(result.get("note", ""))
+    assert ensured, "the hub is still started; only the kill is refused"
+
+
+def test_restart_refuses_a_port_listener_that_is_not_the_hub(tmp_path, monkeypatch):
+    state, kills, _ensured = _restart_fixture(
+        tmp_path, monkeypatch, recorded=None, listener=5353,
+        cmdline=b"/usr/bin/node\x00server.js\x00",
+    )
+
+    result = autostart.restart_hub(state)
+
+    assert kills == []
+    assert result["stopped"] is False
+    assert "5353" in str(result.get("note", ""))
+
+
+def test_restart_stops_a_confirmed_hub_pid(tmp_path, monkeypatch):
+    state, kills, _ensured = _restart_fixture(
+        tmp_path, monkeypatch, recorded=4242, listener=None,
+        cmdline=b"/usr/bin/python3\x00-m\x00hail_hermes\x00serve\x00",
+    )
+
+    result = autostart.restart_hub(state)
+
+    assert kills == [(4242, signal.SIGTERM)]
+    assert result["stopped"] is True
+    assert result["pid"] == 4242
+    assert "note" not in result
+
+
+
+@pytest.mark.parametrize("command, is_hub", [
+    ("/usr/bin/python3 /home/u/.local/bin/hermes hail --state-dir /x serve --lan", True),
+    (r"C:\Users\u\AppData\Local\hermes\bin\hermes.EXE hail --state-dir C:\x serve --host 127.0.0.1", True),
+    ("/usr/bin/python3 -m hail_hermes --state-dir /x serve", True),
+    ("/usr/bin/python3 -m http.server 8767", False),
+    ("/usr/lib/firefox/firefox", False),
+    ("", False),
+])
+def test_the_hub_is_recognised_however_it_was_launched(monkeypatch, command, is_hub):
+    # The launcher form never names the module; refusing it would make restart unable to stop a real hub.
+    monkeypatch.setattr(autostart, "_process_command", lambda pid: command)
+    assert autostart._is_hub_process(1234) is is_hub

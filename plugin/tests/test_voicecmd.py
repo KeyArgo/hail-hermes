@@ -212,6 +212,24 @@ async def test_remember_voice_command_and_memory_append_lock(state_dir, tmp_path
     assert lines[1] == f"- {'x' * 300}"
 
 
+async def test_remember_writes_to_the_configured_memory_path(state_dir, tmp_path):
+    """Voice "remember" must land where quick mode reads from, not always the default file."""
+    configured = tmp_path / "notes" / "quick-memory.md"
+    update_settings(state_dir, {"memory_path": str(configured)})
+    assert resolve_memory_path(state_dir) == configured
+
+    async with running_hub(state_dir, agent=FakeAgent()) as hub, Client.open(hub) as c:
+        await c.pair()
+        await c.send("text", text="Remember that the spare key is with Sam.")
+        msgs = await c.until(is_type("state", screen="idle"))
+        assist = [m for m in msgs if isinstance(m, dict)
+                  and m.get("type") == "transcript" and m.get("role") == "assistant"]
+        assert assist[-1]["text"] == "Got it, I'll remember that."
+
+    assert "spare key is with Sam" in configured.read_text(encoding="utf-8")
+    assert not (state_dir / "quick-memory.md").exists(), "the default file must not be touched"
+
+
 def test_quick_agent_prompt_includes_memories_and_reloads_on_mtime(state_dir, tmp_path):
     mem_dir = tmp_path / "memories"
     mem_dir.mkdir(parents=True, exist_ok=True)
@@ -239,3 +257,11 @@ def test_quick_agent_prompt_includes_memories_and_reloads_on_mtime(state_dir, tm
 
     prompt2 = qa.system_prompt
     assert "User loves espresso" in prompt2
+
+
+def test_memory_path_is_the_plugin_file_whatever_hermes_home_says(tmp_path, monkeypatch):
+    # The old lookup had a tail of HERMES_HOME branches for core's MEMORY.md; it sat after a `return`
+    # and never ran. Deleting it changed nothing, and this holds that answer down.
+    for value in ("", "work", str(tmp_path / "profiles" / "work"), str(tmp_path)):
+        monkeypatch.setenv("HERMES_HOME", value)
+        assert resolve_memory_path(tmp_path) == tmp_path / "quick-memory.md"

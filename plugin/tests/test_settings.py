@@ -160,6 +160,9 @@ def test_restart_hub_refuses_pid_without_hail_hermes(
     kills: list[tuple[int, int]] = []
     ensured: list[str | Path | None] = []
     monkeypatch.setattr(os, "kill", lambda target, sig: kills.append((target, sig)))
+    # The wait-for-exit loop asks the OS whether the pid is still there; keep that answer out of
+    # the fake kill above, which would otherwise count as one more signal on every poll.
+    monkeypatch.setattr(plugin_api, "_pid_alive", lambda pid: False)
     monkeypatch.setattr(plugin_api, "ensure_hub", lambda state_dir: ensured.append(state_dir) or True)
 
     refused = plugin_api.restart_hub()
@@ -174,6 +177,31 @@ def test_restart_hub_refuses_pid_without_hail_hermes(
     assert ensured == [str(tmp_path)]
 
 
+def test_a_corrupt_settings_file_is_moved_aside_and_defaults_return(tmp_path: Path) -> None:
+    # A truncated file used to crash every caller, so the pane could not even open to fix it.
+    (tmp_path / "settings.json").write_text("{not json", encoding="utf-8")
+
+    values = read_settings(tmp_path)
+
+    assert values["lan_enabled"] is False and values["character"] == "nous-warm"
+    assert not (tmp_path / "settings.json").exists()
+    [bad] = list(tmp_path.glob("settings.json.bad-*"))
+    assert bad.read_text(encoding="utf-8") == "{not json"
+
+
+def test_a_bad_value_falls_back_to_its_default_and_keeps_the_file(tmp_path: Path) -> None:
+    (tmp_path / "settings.json").write_text(
+        json.dumps({"lan_enabled": "yes", "model": "kept-model"}), encoding="utf-8"
+    )
+
+    values = read_settings(tmp_path)
+
+    assert values["lan_enabled"] is False
+    assert values["model"] == "kept-model"
+    assert (tmp_path / "settings.json").exists()
+    assert not list(tmp_path.glob("settings.json.bad-*"))
+
+
 def test_build_agent_default_source_is_cli() -> None:
     direct = HermesCliAgent(binary="hermes")
     assert direct.source is None
@@ -185,3 +213,12 @@ def test_build_agent_default_source_is_cli() -> None:
     argv = hub_agent.argv(DeviceInfo(device_id="watch-1"))
     idx = argv.index("--source")
     assert argv[idx + 1] == "cli"
+
+
+def test_one_unknown_setting_does_not_reset_the_others(tmp_path):
+    # A value another version wrote must be skipped, not cost the owner every other setting.
+    (tmp_path / "settings.json").write_text(
+        json.dumps({"model": "kept-model", "from_a_newer_version": 1}), encoding="utf-8"
+    )
+    assert read_settings(tmp_path)["model"] == "kept-model"
+    assert (tmp_path / "settings.json").exists(), "a readable file is never moved aside"

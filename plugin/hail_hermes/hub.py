@@ -22,6 +22,7 @@ import logging
 import os
 import re
 import secrets
+import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -46,7 +47,7 @@ from .settings import (
     remove_settings_listener,
     update_settings,
 )
-from .store import Store
+from .store import Store, ensure_owner_only
 
 log = logging.getLogger("hail_hermes.hub")
 
@@ -113,7 +114,9 @@ def _lan_ipv4_from_getaddrinfo() -> set[str]:
 
 
 def _lan_ipv4_addresses() -> set[str]:
-    if os.name != "posix":
+    # 0x8915 (SIOCGIFADDR) is a Linux ioctl. Other POSIX systems — macOS in particular — answer
+    # with nothing, which used to leave the LAN beacon advertising no address at all.
+    if os.name != "posix" or not sys.platform.startswith("linux"):
         return _lan_ipv4_from_getaddrinfo()
     addresses = set()
     import fcntl
@@ -127,7 +130,8 @@ def _lan_ipv4_addresses() -> set[str]:
                     addresses.add(address)
             except OSError:
                 continue
-    return addresses
+    # An interface list with no usable address is no better than no ioctl at all.
+    return addresses or _lan_ipv4_from_getaddrinfo()
 
 
 def _send_beacon(payload: bytes) -> None:
@@ -316,6 +320,9 @@ class PendingPair:
     created: float
     deadline: float
     decision: asyncio.Future[str]
+    # Order in which this hub handed out pairing requests. Wall clocks are too coarse for this on
+    # Windows (~15 ms), where two quick attempts share a `created` value and "replaced" was lost.
+    seq: int = 0
 
 
 # What to tell the owner when the pairing request they answered is no longer pending.
@@ -366,6 +373,8 @@ class PocketHub:
         self.sessions: dict[str, Session] = {}
         self._nudge_task: asyncio.Task | None = None
         self.pending: dict[str, PendingPair] = {}
+        # Bumped for every pairing request so "which attempt came later" never depends on the clock.
+        self._pair_seq = 0
         # Pairing requests that are no longer pending, newest last, with why they went
         # away. Lets an approve of a stale code answer with a sentence instead of a
         # bare "not found" (see PAIR_GONE_REASONS).
@@ -503,33 +512,49 @@ class PocketHub:
         self.store.clear_live()
 
     async def _nudge_loop(self) -> None:
-        """Deliver scheduled nudges: one notification per due nudge, to devices that can push.
+        """Deliver scheduled nudges every 30 s, however badly one tick went.
 
         This is the claim the README made before the code existed. It stays deliberately dumb — no
         model call, no network — so it cannot be the reason a nudge is late.
         """
+        while True:
+            try:
+                await self._deliver_due_nudges()
+            except Exception:
+                log.warning("nudge tick failed", exc_info=True)
+            await asyncio.sleep(30)
+
+    async def _deliver_due_nudges(self) -> None:
+        """One tick: a notification per due nudge, to devices that can push."""
         from datetime import datetime
 
         from . import nudges as nudges_api
 
-        while True:
-            try:
-                rows = nudges_api.load(self.store.dir)
-                if rows:
-                    fired = nudges_api.due(rows, datetime.now())
-                    if fired:
-                        delivered = 0
-                        for sess in list(self.sessions.values()):
-                            if not (sess.device.caps or {}).get("push"):
-                                continue
-                            for nudge in fired:
-                                await self._send(sess.ws, P.msg("notify", title="Hail Hermes", body=nudge["text"]))
-                                delivered += 1
-                        nudges_api.mark_fired(self.store.dir, fired, datetime.now())
-                        log.info("nudges: %d due, %d deliveries", len(fired), delivered)
-            except Exception:
-                log.warning("nudge tick failed", exc_info=True)
-            await asyncio.sleep(30)
+        rows = nudges_api.load(self.store.dir)
+        if not rows:
+            return
+        fired = nudges_api.due(rows, datetime.now())
+        if not fired:
+            return
+        delivered = 0
+        delivered_ids: set[str] = set()
+        for sess in list(self.sessions.values()):
+            if not (sess.device.caps or {}).get("push"):
+                continue
+            for nudge in fired:
+                try:
+                    await self._send(sess.ws, P.msg("notify", title="Hail Hermes", body=nudge["text"]))
+                except Exception:  # one dead socket must not stop the rest
+                    log.warning("nudge delivery failed for %s", sess.device.device_id, exc_info=True)
+                    continue
+                delivered += 1
+                delivered_ids.add(str(nudge.get("id")))
+        # Only a nudge somebody received counts as fired; otherwise it is retried on the next tick,
+        # which is the one case where a failed send should still reach its owner.
+        to_mark = [nudge for nudge in fired if str(nudge.get("id")) in delivered_ids]
+        if to_mark:
+            nudges_api.mark_fired(self.store.dir, to_mark, datetime.now())
+        log.info("nudges: %d due, %d deliveries", len(fired), delivered)
 
     async def serve_forever(self) -> None:
         await self.start()
@@ -730,6 +755,12 @@ class PocketHub:
             await self._send(ws, self._mode_msg(device.device_id))
             await self._send(ws, self._slots_msg())
             await self._send(ws, self._character_msg())
+        # Sent once, right after the welcome: the watch should never spend a connection showing the
+        # settings it had yesterday because nobody told it they changed.
+        try:
+            await self._send(ws, P.msg("settings", reason="connect", **self._watch_settings_payload()))
+        except Exception:  # a stale settings payload must not refuse the connection
+            log.warning("connect settings push failed", exc_info=True)
         count = self._handoff_counts.get(device.device_id, 0)
         if sess.modes and count:
             await self._send(ws, P.msg("working", count=count))
@@ -763,7 +794,7 @@ class PocketHub:
         if pending.deadline <= time.monotonic():
             return "expired"
         newer = [p for p in self.pending.values()
-                 if p.device.device_id == pending.device.device_id and p.created > pending.created]
+                 if p.device.device_id == pending.device.device_id and p.seq > pending.seq]
         return "replaced" if newer else "watch_left"
 
     def _pair_gone_message(self, request_id: Any, match_code: Any) -> str:
@@ -823,10 +854,11 @@ class PocketHub:
         request_id = secrets.token_urlsafe(16)
         while request_id in self.pending:
             request_id = secrets.token_urlsafe(16)
+        self._pair_seq += 1
         pending = PendingPair(
             ws=ws, device=device, request_id=request_id, match_code=match_code,
             remote=remote, created=created, deadline=created + self.config.pair_timeout,
-            decision=asyncio.get_running_loop().create_future(),
+            decision=asyncio.get_running_loop().create_future(), seq=self._pair_seq,
         )
         self.pending[request_id] = pending
         recv_task: asyncio.Task | None = None
@@ -1350,6 +1382,10 @@ class PocketHub:
     def _character_voice(self) -> str:
         return character_info(state_dir=self.store.dir)["voice"]
 
+    def _replies_spoken(self) -> bool:
+        """Whether answers should be read aloud; the watch may switch this off."""
+        return bool(read_settings(self.store.dir).get("speak_replies", True))
+
     async def _synthesize(self, text: str) -> bytes:
         assert self.tts is not None
         voice = self._character_voice()
@@ -1821,8 +1857,6 @@ class PocketHub:
             sess.voice_session_started = False
             self.store.set_device_mode(sess.device.device_id, "quick")
             await self._send_mode_and_slots(sess, mode_override="quick")
-            # Sent right after connecting: the watch should not have to ask to be up to date.
-            await self._send(sess.ws, P.msg("settings", reason="connect", **self._watch_settings_payload()))
             return "Switched to Quick ask."
 
         if cleaned in (
@@ -1919,8 +1953,9 @@ class PocketHub:
             fact = rest.strip(" \t\r\n.!?;,\"'")
             fact = " ".join(fact.split())[:300].strip()
             if fact:
-                from .plugin_memory import append_fact as _append_fact
-                _append_fact(self.store.dir, fact)
+                # Same file quick mode reads, so a fact remembered by voice is not lost to a
+                # configured memory_path that only the quick agent knew about.
+                append_memory(fact, state_dir=self.store.dir)
                 return "Got it, I'll remember that."
 
         return None
@@ -2111,7 +2146,7 @@ class PocketHub:
                     raw_stream = _with_slot_bind(raw_stream, mode_title or "")
                 deltas = _filter_handoff_marker(raw_stream)
 
-            if self.config.stream_speech and self.tts is not None:
+            if self.config.stream_speech and self.tts is not None and self._replies_spoken():
                 await self._streamed_text_turn(sess, gen, text, deltas)
                 if own_timing and timing is not None:
                     log.info("turn timing: %s", timing.format())
@@ -2475,6 +2510,9 @@ class PocketHub:
     async def _speak_audio(self, sess: Session, gen: int, text: str) -> None:
         if self.tts is None or not text or not self._live(sess, gen):
             return
+        if not self._replies_spoken():
+            # The owner switched spoken replies off; the words already went out as text.
+            return
         # Speak long text in sentence-sized pieces. One huge synthesis request is slow,
         # arrives as a single blob, and a failure loses the whole answer; pieces start
         # playing sooner and survive a chunk failing.
@@ -2736,6 +2774,8 @@ def _speech_pieces(text: str) -> list[str]:
 
 def _append_jsonl(path: Path, record: dict[str, Any]) -> None:
     line = json.dumps(record, ensure_ascii=False) + "\n"
+    # Owner-only: a turn log holds what was asked out loud and what was answered.
+    ensure_owner_only(path)
     with path.open("a", encoding="utf-8") as handle:
         handle.write(line)
 

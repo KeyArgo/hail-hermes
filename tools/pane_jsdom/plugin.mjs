@@ -1903,7 +1903,6 @@ function WristPane({ ctx, initialTab }) {
   const wantConnectionRef = useRef(false)
   const reconnectAttemptRef = useRef(0)
   const reconnectStopRef = useRef(null)
-  const pingStopRef = useRef(null)
   const openSocketRef = useRef(() => {})
   const turnExpectsAudioRef = useRef(false)
   const turnGotAudioRef = useRef(false)
@@ -2131,13 +2130,6 @@ function WristPane({ ctx, initialTab }) {
     }
   }
 
-  function stopPingLoop() {
-    if (pingStopRef.current) {
-      pingStopRef.current()
-      pingStopRef.current = null
-    }
-  }
-
   function clearReconnect() {
     if (reconnectStopRef.current) {
       reconnectStopRef.current()
@@ -2145,18 +2137,7 @@ function WristPane({ ctx, initialTab }) {
     }
   }
 
-  function startPingLoop() {
-    stopPingLoop()
-    pingStopRef.current = ctx.setInterval(() => {
-      const active = wsRef.current
-      if (active && active.readyState === WebSocket.OPEN) {
-        active.send(JSON.stringify({ type: 'ping', v: 2, t: Date.now() }))
-      }
-    }, 25000)
-  }
-
   function tearDownWs() {
-    stopPingLoop()
     const ws = wsRef.current
     wsRef.current = null
     if (ws) {
@@ -2212,7 +2193,8 @@ function WristPane({ ctx, initialTab }) {
         setConnected(true)
         wristLinkConnected = true
         reconnectAttemptRef.current = 0
-        startPingLoop()
+        // The heartbeat is the socket's, started by the link on this same welcome; a pane that started
+        // its own sent another ping every 25 s and seven panes meant seven.
         return
       }
       if (type === 'state' && msg.screen) {
@@ -2343,27 +2325,27 @@ function WristPane({ ctx, initialTab }) {
     // socket evicts the previous one, and the watch is left chasing a link that keeps disappearing.
     const existing = wsRef.current
     if (existing && existing.readyState <= 1 && existing.__hailUrl === latest.ws_url) {
-      startPingLoop()
+      // The heartbeat belongs to the socket now, so a pane that is already joined has nothing to arm.
       return
     }
     tearDownWs()
     // Join the one shared connection instead of opening another. Every instance keeps its own React state;
-    // only the socket is shared, so one pane opening can no longer evict another.
-    let link = null
-    link = hailLinkSubscribe(
+    // only the socket is shared, so one pane opening can no longer evict another. The hello travels with
+    // the link, which sends it once per socket -- a second hello on a live session is answered with
+    // error("internal"), so no pane may send its own.
+    const token = readStoredToken(ctx)
+    const hello = {
+      type: 'hello', v: 2, device_id: latest.device_id,
+      name: 'Hail Hermes Desktop', kind: 'desktop', caps: {}
+    }
+    if (token) hello.token = token
+    const link = hailLinkSubscribe(
       latest.ws_url,
+      hello,
       data => handleWsMessage(data),
-      () => {
-        const token = readStoredToken(ctx)
-        const hello = {
-          type: 'hello', v: 2, device_id: latest.device_id,
-          name: 'Hail Hermes Desktop', kind: 'desktop', caps: {}
-        }
-        if (token) hello.token = token
-        link.send(JSON.stringify(hello))
-        // The hub drops a socket that is silent for 60 s, so the heartbeat starts with the socket.
-        startPingLoop()
-      },
+      // No onOpen work left: the hello and the heartbeat are the socket's, and "connected" is set by the
+      // welcome, which the link replays to a pane that joined late.
+      null,
       () => {
         cancelCaptureDiscard()
         if (wantConnectionRef.current) scheduleReconnect()
@@ -2386,7 +2368,6 @@ function WristPane({ ctx, initialTab }) {
   useEffect(() => () => {
     holdTalkRef.current = false
     clearReconnect()
-    stopPingLoop()
     closeSocket()
     playbackRef.current.flush()
     stopMicCapture()
@@ -3688,38 +3669,109 @@ function deviceStateLabel(dev, nowMs) {
 // device id, the hub kept the newest and closed the rest (4001 "replaced"), and seven connections opened in
 // 150 ms -- so the link never settled: the header flickered, the watch never found a partner, and settings
 // never landed. Instances now subscribe to one connection and are told when it opens, closes or speaks.
-const hailLink = { ws: null, url: null, subs: new Set(), refs: 0, hbStop: null, openWaiters: [] };
+//
+// The socket belongs to the link, so the things that belong to a socket happen once, not once per pane:
+// one `hello`, one heartbeat, and one voice playing binary frames. Everything else is shared by all.
+const hailLink = {
+  ws: null,
+  url: null,
+  subs: new Set(),
+  refs: 0,
+  hbStop: null,
+  hello: null, // the first subscriber's payload: the hub answers a second hello with error("internal")
+  welcome: null // the last welcome heard, so a pane that mounts late still learns it is connected
+};
 
-function hailLinkSubscribe(url, onMessage, onOpen, onClose) {
-  hailLink.subs.add({ onMessage, onOpen, onClose });
+function hailLinkStopHeartbeat() {
+  if (hailLink.hbStop) {
+    clearInterval(hailLink.hbStop)
+    hailLink.hbStop = null
+  }
+}
+
+// The hub drops a socket that is silent for 60 s. One timer for the socket, started when its welcome
+// arrives -- not one per pane, which used to put seven pings on the wire every 25 s.
+function hailLinkStartHeartbeat() {
+  if (hailLink.hbStop) return
+  hailLink.hbStop = setInterval(() => {
+    const ws = hailLink.ws
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'ping', v: 2, t: Date.now() }))
+  }, 25000)
+}
+
+function hailLinkDropSocket() {
+  const ws = hailLink.ws
+  hailLink.ws = null
+  hailLink.welcome = null
+  hailLinkStopHeartbeat()
+  // Close it on purpose, and before handing the panes a new socket: a replaced socket left open fires its
+  // own close seconds later, and that close sent every pane back to "connecting".
+  if (ws && ws.readyState <= 1) { try { ws.close() } catch { /* already gone */ } }
+}
+
+function hailLinkTell(sub, data) {
+  try { sub.onMessage(data) } catch { /* one bad listener */ }
+}
+
+function hailLinkSubscribe(url, hello, onMessage, onOpen, onClose) {
+  const sub = { onMessage, onOpen, onClose };
+  hailLink.subs.add(sub);
   hailLink.refs += 1;
-  if (!hailLink.ws || hailLink.url !== url || hailLink.ws.readyState > 1) {
+  if (hailLink.ws && (hailLink.url !== url || hailLink.ws.readyState > 1)) hailLinkDropSocket()
+  if (!hailLink.ws) {
     hailLink.url = url
+    hailLink.hello = hello
     const ws = new WebSocket(url)
     ws.binaryType = 'arraybuffer'
     hailLink.ws = ws
-    ws.onopen = () => { for (const sub of [...hailLink.subs]) { try { sub.onOpen?.() } catch { /* one bad listener */ } } }
-    ws.onmessage = ev => { for (const sub of [...hailLink.subs]) { try { sub.onMessage(ev.data) } catch { /* one bad listener */ } } }
-    ws.onclose = () => {
-      if (hailLink.ws === ws) { hailLink.ws = null }
-      for (const sub of [...hailLink.subs]) { try { sub.onClose?.() } catch { /* one bad listener */ } }
+    ws.onopen = () => {
+      if (hailLink.ws !== ws) return
+      if (hailLink.hello) { try { ws.send(JSON.stringify(hailLink.hello)) } catch { /* closed under us */ } }
+      for (const each of [...hailLink.subs]) { try { each.onOpen?.() } catch { /* one bad listener */ } }
     }
+    ws.onmessage = ev => {
+      // A replaced socket keeps delivering for a moment; nothing it says belongs to this pane any more.
+      if (hailLink.ws !== ws) return
+      if (typeof ev.data === 'string') {
+        let msg = null
+        try { msg = JSON.parse(ev.data) } catch { /* not a protocol frame */ }
+        if (msg?.type === 'welcome') {
+          hailLink.welcome = ev.data
+          hailLinkStartHeartbeat()
+        }
+        for (const each of [...hailLink.subs]) hailLinkTell(each, ev.data)
+        return
+      }
+      // Two mounted panes both played the spoken reply, so it came out twice. The sound is one reply for
+      // one turn: the first live subscriber plays binary frames, while text goes to every pane.
+      const player = hailLink.subs.values().next().value
+      if (player) hailLinkTell(player, ev.data)
+    }
+    ws.onclose = () => {
+      if (hailLink.ws !== ws) return
+      hailLink.ws = null
+      hailLink.welcome = null
+      hailLinkStopHeartbeat()
+      for (const each of [...hailLink.subs]) { try { each.onClose?.() } catch { /* one bad listener */ } }
+    }
+  } else if (hailLink.ws.readyState === 1) {
+    // Joined a socket that is already open: say so now, because the open event this pane missed has
+    // already been sent to the others, and hand it the welcome it missed. The heartbeat is the socket's,
+    // so this pane does not start a second one.
+    try { onOpen?.() } catch { /* one bad listener */ }
+    if (hailLink.welcome) hailLinkTell(sub, hailLink.welcome)
   }
   return {
     send: payload => { const ws = hailLink.ws; if (ws && ws.readyState === 1) ws.send(payload) },
     readyState: () => (hailLink.ws ? hailLink.ws.readyState : 3),
     release: () => {
-      for (const sub of [...hailLink.subs]) {
-        if (sub.onMessage === onMessage) hailLink.subs.delete(sub)
-      }
+      hailLink.subs.delete(sub)
       hailLink.refs -= 1
       // Do not close just because one instance unmounted: another is very likely mounting right now, and
       // closing here is what turns a remount into a flap.
       if (hailLink.refs <= 0) {
-        const ws = hailLink.ws
-        hailLink.ws = null
         hailLink.url = null
-        if (ws && ws.readyState <= 1) { try { ws.close() } catch { /* already gone */ } }
+        hailLinkDropSocket()
       }
     }
   }

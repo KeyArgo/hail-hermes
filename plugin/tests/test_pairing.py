@@ -340,6 +340,26 @@ def test_pane_turns_a_missing_route_into_a_sentence():
     assert "err?.message || t(kind === 'approve' ? 'approveFailed' : 'denyFailed')" not in source
 
 
+def test_a_retry_is_newer_even_when_the_clock_cannot_tell(state_dir):
+    """Windows' monotonic clock ticks in ~15 ms steps, so two quick attempts share a timestamp.
+
+    The order of attempts therefore comes from a per-hub sequence number, not from the clock.
+    """
+    from hail_hermes.agent import DeviceInfo
+    from hail_hermes.hub import PendingPair, PocketHub
+
+    hub = PocketHub.__new__(PocketHub)  # no sockets: only the ordering rule is under test
+    now = time.monotonic()
+    device = DeviceInfo(device_id="watch-1", name="watch", kind="wear", caps={})
+    first = PendingPair(ws=None, device=device, request_id="r1", match_code="1111",
+                        remote="127.0.0.1", created=now, deadline=now + 60, decision=None, seq=1)
+    second = PendingPair(ws=None, device=device, request_id="r2", match_code="2222",
+                         remote="127.0.0.1", created=now, deadline=now + 60, decision=None, seq=2)
+    hub.pending = {first.request_id: first, second.request_id: second}
+    assert hub._pair_gone_reason(first) == "replaced"
+    assert hub._pair_gone_reason(second) == "watch_left"
+
+
 def test_pairing_never_approves_itself(monkeypatch):
     """A watch must never be let in without a person approving it.
 

@@ -16,11 +16,14 @@ pretending to be timely, because a nudge that is hours late is a worse experienc
 from __future__ import annotations
 
 import json
+import logging
 import time
 import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
+
+log = logging.getLogger(__name__)
 
 GRACE = timedelta(minutes=10)  # how late a nudge may still fire
 DAY_NAMES = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
@@ -54,7 +57,10 @@ def load(state_dir: Path) -> list[dict[str, Any]]:
 def save(state_dir: Path, nudges: list[dict[str, Any]]) -> None:
     path = _path(state_dir)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"nudges": nudges}, indent=2), encoding="utf-8")
+    from .store import atomic_write
+
+    # Owner-only, like settings and tokens: a nudge can name a person or a place.
+    atomic_write(path, json.dumps({"nudges": nudges}, indent=2))
 
 
 def parse_time(value: str) -> str:
@@ -130,20 +136,25 @@ def remove(state_dir: Path, nudge_id: str) -> bool:
 
 
 def due(nudges: list[dict[str, Any]], now: datetime) -> list[dict[str, Any]]:
-    """Nudges that should fire at `now`. Pure, so the edge cases are testable without a clock."""
+    """Nudges that should fire at `now`. Pure, so the edge cases are testable without a clock.
+
+    A malformed entry is skipped and logged, not raised: one hand-edited `at` used to take the
+    whole schedule down, so every other nudge quietly stopped arriving.
+    """
     fired: list[dict[str, Any]] = []
     today = now.date().isoformat()
     for nudge in nudges:
         if not nudge.get("enabled", True):
             continue
-        days = nudge.get("days") or []
-        if days and now.weekday() not in days:
-            continue
         try:
+            days = nudge.get("days") or []
+            if days and now.weekday() not in days:
+                continue
             hour, minute = (int(part) for part in str(nudge.get("at", "")).split(":", 1))
+            scheduled = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
         except (TypeError, ValueError):
+            log.warning("skipping nudge %s: %r is not a time", nudge.get("id"), nudge.get("at"))
             continue
-        scheduled = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
         if now < scheduled:
             continue
         if now - scheduled > GRACE:

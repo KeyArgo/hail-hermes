@@ -15,6 +15,7 @@ import os
 import secrets
 import signal
 import struct
+import subprocess
 import threading
 import time
 import wave
@@ -525,11 +526,38 @@ def _live_pid(state_dir: str | Path | None) -> int | None:
 
 
 def _pid_cmdline(pid: int) -> str:
+    """The command a pid was started with, on every platform this runs on.
+
+    /proc exists only on Linux, so on a Mac or Windows the hub's own pid never matched and every
+    restart refused with "live.json pid is not a hail_hermes process".
+    """
+    if _PROC_ROOT.is_dir():
+        try:
+            raw = (_PROC_ROOT / str(pid) / "cmdline").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return ""
+        return raw.replace("\x00", " ")
+    if os.name == "nt":
+        args = [
+            "powershell", "-NoProfile", "-NonInteractive", "-Command",
+            f'(Get-CimInstance Win32_Process -Filter "ProcessId={pid}").CommandLine',
+        ]
+        options: dict[str, Any] = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
+    else:
+        args = ["ps", "-o", "command=", "-p", str(pid)]
+        options = {}
     try:
-        raw = (_PROC_ROOT / str(pid) / "cmdline").read_text(encoding="utf-8", errors="replace")
-    except OSError:
+        out = subprocess.run(args, capture_output=True, text=True, timeout=5, **options)
+    except (OSError, subprocess.SubprocessError):
         return ""
-    return raw.replace("\x00", " ")
+    return (out.stdout or "").strip()
+
+
+def _pid_alive(pid: int) -> bool:
+    """Is that pid still running? autostart already knows how to ask without killing anything."""
+    from hail_hermes.autostart import _process_exists
+
+    return _process_exists(pid)
 
 
 def _normalize_url(url: str) -> str:
@@ -623,60 +651,22 @@ def _resolve_soul_path(state_dir: str | Path | None) -> Path:
 
 
 def _resolve_memory_path(state_dir: str | Path | None) -> Path:
-    cfg = read_settings(state_dir)
-    raw = str(cfg.get("memory_path") or "").strip()
-    if raw:
-        return Path(raw).expanduser()
-    try:
-        from hail_hermes import memory as mem_mod  # type: ignore[attr-defined]
+    """The plugin's own memory file — the same one the watch and quick mode write.
 
-        for attr in ("resolve_memory_path", "default_memory_path", "MEMORY_PATH"):
-            fn = getattr(mem_mod, attr, None)
-            if callable(fn):
-                res = fn()
-                if res:
-                    return Path(res).expanduser()
-            elif isinstance(fn, (str, Path)) and str(fn):
-                return Path(fn).expanduser()
-    except Exception:
-        pass
-    return Path(os.environ.get("HERMES_HOME", "~/.hermes")).expanduser() / "memories" / "MEMORY.md"
+    `quick.resolve_memory_path` settles it: an explicitly configured `memory_path` if the owner set
+    one, otherwise `quick-memory.md`. Hermes' own MEMORY.md is never appended to from here, because
+    a raw line skipped core's entry format and safety scan (#154028).
+    """
+    from hail_hermes.quick import resolve_memory_path
+
+    return resolve_memory_path(state_dir=state_dir)
 
 
-def _append_memory_with_lock(path: Path, fact: str) -> None:
-    clean = fact.strip()
-    if not clean:
-        raise ValueError("memory fact must be non-empty")
-    try:
-        from hail_hermes import memory as mem_mod  # type: ignore[attr-defined]
+def _append_memory_with_lock(state_dir: str | Path | None, fact: str) -> None:
+    """Append a fact with the same writer quick mode uses, lock and all."""
+    from hail_hermes.quick import append_memory
 
-        for attr in ("append_memory", "append_fact", "add_memory"):
-            helper = getattr(mem_mod, attr, None)
-            if callable(helper):
-                helper(clean, path=path)
-                return
-    except TypeError:
-        try:
-            helper(path, clean)  # type: ignore[misc]
-            return
-        except Exception:
-            pass
-    except Exception:
-        pass
-    path.parent.mkdir(parents=True, exist_ok=True)
-    lock_path = path.parent / f".{path.name}.lock"
-    line = clean if clean.startswith("- ") else f"- {clean}"
-    with lock_path.open("a+", encoding="utf-8") as lock_file:
-        filelock.lock(lock_file)
-        try:
-            existing = path.read_text(encoding="utf-8") if path.is_file() else ""
-            prefix = "" if not existing or existing.endswith("\n") else "\n"
-            with path.open("a", encoding="utf-8") as handle:
-                handle.write(f"{prefix}{line}\n")
-                handle.flush()
-                os.fsync(handle.fileno())
-        finally:
-            filelock.unlock(lock_file)
+    append_memory(fact, state_dir=state_dir)
 
 
 def _fallback_wav_bytes(duration_s: float = 0.15, rate: int = 16000) -> bytes:
@@ -815,7 +805,10 @@ def connection_doctor() -> dict[str, Any]:
     from .. import doctor as doctor_api
 
     state = _resolve_state_dir()
-    checks = doctor_api.run_checks(state_dir=state)
+    # The hub is not always on the default port; the checks must probe the one it is actually on,
+    # the same way /connect resolves it. Otherwise a healthy hub reads as "nothing answered".
+    port = int((Store(state).read_live() or {}).get("port") or 8767)
+    checks = doctor_api.run_checks(port=port, state_dir=state)
     return {
         "ok": all(check["ok"] for check in checks),
         "address": doctor_api.lan_address(),
@@ -829,8 +822,9 @@ def connection_doctor_fix(body: dict[str, Any] | None = None) -> dict[str, Any]:
     from .. import doctor as doctor_api
 
     state = _resolve_state_dir()
-    done = doctor_api.autofix(state_dir=state)
-    checks = doctor_api.run_checks(state_dir=state)
+    port = int((Store(state).read_live() or {}).get("port") or 8767)
+    done = doctor_api.autofix(port=port, state_dir=state)
+    checks = doctor_api.run_checks(port=port, state_dir=state)
     return {
         "ok": all(check["ok"] for check in checks),
         "fixed": done,
@@ -1252,9 +1246,8 @@ def post_memory(body: dict[str, Any] | None = None) -> dict[str, Any]:
     if not isinstance(raw_fact, str) or not raw_fact.strip():
         return {"ok": False, "error": "fact must be a non-empty string"}
     state_dir = _resolve_state_dir()
-    path = _resolve_memory_path(state_dir)
     try:
-        _run_bounded(_append_memory_with_lock, path, raw_fact.strip(), timeout=_ROUTE_BUDGET)
+        _run_bounded(_append_memory_with_lock, state_dir, raw_fact.strip(), timeout=_ROUTE_BUDGET)
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
     res = get_memory()
@@ -1295,7 +1288,10 @@ def restart_hub() -> dict[str, Any]:
     directory = Store(state_dir).dir
     pid = _live_pid(state_dir)
     if pid is not None:
-        if "hail_hermes" not in _pid_cmdline(pid):
+        from hail_hermes.autostart import looks_like_hub
+
+        # `hermes hail … serve` is the usual launch and never names the module; both forms are the hub.
+        if not looks_like_hub(_pid_cmdline(pid)):
             return {"ok": False, "error": "live.json pid is not a hail_hermes process"}
         try:
             os.kill(pid, signal.SIGTERM)
@@ -1303,10 +1299,11 @@ def restart_hub() -> dict[str, Any]:
             pass
         except OSError as exc:
             return {"ok": False, "error": str(exc)}
-        if _PROC_ROOT == Path("/proc"):
-            deadline = time.monotonic() + 0.1
-            while time.monotonic() < deadline and (_PROC_ROOT / str(pid)).exists():
-                time.sleep(0.02)
+        # Wait for it to actually go, on every platform — /proc only exists on Linux, so on a Mac
+        # or Windows this used to be skipped and the new hub raced the old one for the port.
+        deadline = time.monotonic() + 0.5
+        while time.monotonic() < deadline and _pid_alive(pid):
+            time.sleep(0.02)
         for stale in ("live.json", "autostart.pid"):
             try:
                 (directory / stale).unlink()

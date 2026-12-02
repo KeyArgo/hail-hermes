@@ -309,10 +309,12 @@ def dispatch(args: argparse.Namespace) -> int:
         # process is detached and its stdout goes nowhere, so without this every
         # question that failed left no trace at all.
         try:
-            from .store import default_state_dir
+            from .store import default_state_dir, ensure_owner_only
 
             log_dir = Path(cfg.get("state_dir") or default_state_dir())
             log_dir.mkdir(parents=True, exist_ok=True)
+            # Owner-only, so the hub log is not readable by anyone else on the machine.
+            ensure_owner_only(log_dir / "hub.log")
             handler = logging.FileHandler(log_dir / "hub.log", encoding="utf-8")
             handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
             logging.getLogger().addHandler(handler)
@@ -349,26 +351,36 @@ def dispatch(args: argparse.Namespace) -> int:
             print(f"On the watch: open Hail Hermes and use  {address}:{port}")
             print("Waiting for the watch to ask to pair… (two minutes)")
             deadline = time.time() + 120
-            while time.time() < deadline:
-                pending = client.pair_list()
-                if pending:
-                    item = pending[0]
-                    print(f"  {item['name']} is asking to pair — code {item['match_code']}")
-                    approve = getattr(args, "yes", False)
-                    if not approve:
-                        try:
-                            approve = input("approve it? [y/N] ").strip().lower().startswith("y")
-                        except EOFError:
-                            approve = False
-                    if approve:
-                        client.pair_decide("approve", item["request_id"])
-                        print("approved — the watch should connect within a few seconds")
+            # A stopped hub used to raise straight out of here and print a traceback; the message the
+            # other commands give is the one a person can act on.
+            try:
+                while time.time() < deadline:
+                    pending = client.pair_list()
+                    if pending:
+                        item = pending[0]
+                        print(f"  {item['name']} is asking to pair — code {item['match_code']}")
+                        approve = getattr(args, "yes", False)
+                        if not approve:
+                            try:
+                                approve = input("approve it? [y/N] ").strip().lower().startswith("y")
+                            except EOFError:
+                                approve = False
+                        if approve:
+                            client.pair_decide("approve", item["request_id"])
+                            print("approved — the watch should connect within a few seconds")
+                            return 0
+                        print("left waiting; approve later with: hermes hail pair approve " + str(item["request_id"]))
                         return 0
-                    print("left waiting; approve later with: hermes hail pair approve " + str(item["request_id"]))
-                    return 0
-                time.sleep(1.5)
+                    time.sleep(1.5)
+            except (HubUnavailable, RuntimeError) as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 1
             print("no watch asked in two minutes — check the watch is awake and on the same Wi-Fi")
             return 1
+        if args.pair_cmd in ("approve", "deny") and not args.identifier:
+            # pair_decide() needs a code; without one it crashed deep in the client with a TypeError.
+            print(f"usage: hermes hail pair {args.pair_cmd} <match code or request ID>", file=sys.stderr)
+            return 2
         try:
             if args.pair_cmd == "list":
                 pending = client.pair_list()

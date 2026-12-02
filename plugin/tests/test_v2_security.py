@@ -114,6 +114,8 @@ async def pair_via_owner(c, state_dir, hub, device_id: str, *, name: str = "test
     token = paired.get("token")
     assert isinstance(token, str) and len(token) >= 32
     _assert_welcome(await expect2(c, "welcome"), device_id)
+    # The hub pushes settings once right after the welcome.
+    await expect2(c, "settings")
     return token
 
 
@@ -314,6 +316,8 @@ async def test_v2_reapproval_and_unknown_request_are_rejected(state_dir):
         token = (await expect2(c, "paired")).get("token")
         assert isinstance(token, str) and len(token) >= 32
         _assert_welcome(await expect2(c, "welcome"), device_id)
+        # The hub pushes settings once right after the welcome.
+        await expect2(c, "settings")
         twice = await control(
             state_dir, hub, "pair_approve", {"request_id": request_id}, req_id="twice",
         )
@@ -577,6 +581,8 @@ async def test_v2_pair_list_shows_pending_request_until_approval(state_dir):
         token = (await expect2(c, "paired")).get("token")
         assert isinstance(token, str) and len(token) >= 32
         _assert_welcome(await expect2(c, "welcome"), device_id)
+        # The hub pushes settings once right after the welcome, before anything else.
+        await expect2(c, "settings")
         after = await control(state_dir, hub, "pair_list", req_id="after")
         assert after.get("ok") is True, after
         assert after.get("result") == []

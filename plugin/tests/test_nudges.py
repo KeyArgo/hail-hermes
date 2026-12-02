@@ -112,7 +112,69 @@ def test_a_corrupt_file_does_not_take_the_hub_down(tmp_path: Path) -> None:
     assert nudges.load(tmp_path) == []
 
 
+def test_one_bad_time_does_not_block_every_other_nudge(tmp_path: Path) -> None:
+    # A hand-edited "at" used to raise out of due(), so no nudge ever arrived again.
+    good = nudges.add(tmp_path, "Reply to Sam", "09:00")
+    rows = nudges.load(tmp_path)
+    rows.append({"id": "bad-hour", "text": "no time", "at": "25:99", "days": [], "enabled": True})
+    rows.append({"id": "bad-type", "text": "no time", "at": 900, "days": [], "enabled": True})
+    rows.append({"id": "bad-days", "text": "no days", "at": "09:00", "days": "mon", "enabled": True})
+    nudges.save(tmp_path, rows)
+
+    fired = nudges.due(nudges.load(tmp_path), at("2026-11-16 09:00"))
+    assert [n["id"] for n in fired] == [good["id"]]
+
+
 def test_describe_reads_like_a_schedule(tmp_path: Path) -> None:
     nudge = nudges.add(tmp_path, "Reply to Sam", "7pm", "mon,thu")
     line = nudges.describe(nudge)
     assert "19:00" in line and "mon, thu" in line and "Reply to Sam" in line
+
+
+def _tick_hub(tmp_path: Path, send):
+    from types import SimpleNamespace
+
+    from hail_hermes.hub import PocketHub
+
+    hub = PocketHub.__new__(PocketHub)  # no sockets: only the delivery rule is under test
+    hub.store = SimpleNamespace(dir=tmp_path)
+    hub.sessions = {
+        name: SimpleNamespace(device=SimpleNamespace(device_id=name, caps={"push": True}), ws=name)
+        for name in ("good", "bad")
+    }
+    hub._send = send
+    return hub
+
+
+def _one_due_nudge(monkeypatch, tmp_path: Path) -> list:
+    row = {"id": "n1", "text": "Stand up", "at": "09:00", "days": [], "enabled": True, "last_fired": ""}
+    monkeypatch.setattr(nudges, "load", lambda _dir: [row])
+    monkeypatch.setattr(nudges, "due", lambda rows, _now: list(rows))
+    marked: list = []
+    monkeypatch.setattr(nudges, "mark_fired", lambda _dir, rows, _now: marked.extend(rows))
+    return marked
+
+
+async def test_one_dead_socket_does_not_block_a_nudge_for_the_others(tmp_path: Path, monkeypatch) -> None:
+    marked = _one_due_nudge(monkeypatch, tmp_path)
+    sent = []
+
+    async def send(ws, message):
+        if ws == "bad":
+            raise RuntimeError("socket closed")
+        sent.append(message)
+
+    await _tick_hub(tmp_path, send)._deliver_due_nudges()
+    assert [m["body"] for m in sent] == ["Stand up"], "the healthy device still hears it"
+    assert [n["id"] for n in marked] == ["n1"], "a delivered nudge is not sent again next tick"
+
+
+async def test_a_nudge_nobody_received_is_not_marked_fired(tmp_path: Path, monkeypatch) -> None:
+    marked = _one_due_nudge(monkeypatch, tmp_path)
+
+    async def send(ws, message):
+        raise RuntimeError("socket closed")
+
+    hub = _tick_hub(tmp_path, send)
+    await hub._deliver_due_nudges()  # a failing send must not escape the tick either
+    assert marked == [], "nothing was delivered, so it must be retried"

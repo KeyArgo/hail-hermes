@@ -46,6 +46,22 @@ def atomic_write(path: Path, text: str, mode: int = 0o600) -> None:
     os.replace(tmp, path)
 
 
+def ensure_owner_only(path: Path) -> None:
+    """Create ``path`` as 0o600 if it does not exist yet, so a plain ``open`` keeps that mode.
+
+    Logs and turn histories are opened by code that cannot pass a mode, and a new file gets
+    the umask (usually 0o644) — readable by everyone else on the machine. These files carry
+    what was said out loud, so they are created owner-only first. Windows does not enforce
+    Unix permission bits, so this is a no-op there.
+    """
+    if os.name == "nt":
+        return
+    try:
+        os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600))
+    except OSError:
+        pass
+
+
 class Store:
     """``devices.json`` (token hashes, never raw tokens) + ``control.token`` + ``live.json``."""
 
@@ -256,7 +272,8 @@ class Store:
         return token
 
     def write_live(self, snapshot: dict[str, Any]) -> None:
-        atomic_write(self.live_path, json.dumps(snapshot, indent=2), mode=0o644)
+        # Owner-only like the tokens: the snapshot names paired devices and their ports.
+        atomic_write(self.live_path, json.dumps(snapshot, indent=2))
 
     def read_live(self) -> dict[str, Any] | None:
         try:

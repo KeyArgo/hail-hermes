@@ -60,6 +60,8 @@ async def approve(c, state_dir, hub, device_id):
     assert reply["ok"], reply
     token = (await c.expect("paired", timeout=TIMEOUT))["token"]
     await c.expect("welcome", timeout=TIMEOUT)
+    # The hub pushes settings once right after the welcome.
+    await c.expect("settings", timeout=TIMEOUT)
     return token
 
 

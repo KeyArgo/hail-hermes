@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import tempfile
+import time
 from pathlib import Path
 from typing import Any, Callable
 
 from .kokoro_worker import parse_voice_spec
 from . import filelock
 from .store import default_state_dir
+
+log = logging.getLogger(__name__)
 
 HERMES_VOICE = "am_puck:0.5,am_adam:0.5"
 NOUS_VOICE = "af_heart"
@@ -42,6 +46,7 @@ WATCH_SETTINGS_FIELDS = (
     "provider",
     "stt",
     "tts",
+    "speak_replies",
     "slots",
     "features",
     "home_place",
@@ -52,6 +57,9 @@ DEFAULTS = {
     # Stored as a string because every setting is validated as text.
     "status_icon_only": "",
     "lan_enabled": False,
+    # Whether the assistant's answers are read aloud on the watch. The watch's "speak" toggle
+    # writes this; text still reaches it either way.
+    "speak_replies": True,
     "model": "",
     "provider": "",
     "toolsets": "",
@@ -128,9 +136,9 @@ def validate(values: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"unknown settings: {', '.join(sorted(unknown))}")
     cleaned: dict[str, Any] = {}
     for key, value in values.items():
-        if key == "lan_enabled":
+        if key in ("lan_enabled", "speak_replies"):
             if not isinstance(value, bool):
-                raise ValueError("lan_enabled must be a boolean")
+                raise ValueError(f"{key} must be a boolean")
             cleaned[key] = value
         elif key == "stt_threads":
             if isinstance(value, bool) or not isinstance(value, int) or value < 1:
@@ -270,9 +278,32 @@ def read_settings(state_dir: str | Path | None = None) -> dict[str, Any]:
     path = directory / "settings.json"
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("settings.json does not hold an object")
     except FileNotFoundError:
         return defaults
-    merged = {**defaults, **validate(data)}
+    except ValueError as exc:
+        # A truncated or hand-edited file used to crash every caller — the pane could not even
+        # open to fix it. Keep the bad copy for inspection and answer with defaults instead.
+        # ValueError covers JSONDecodeError and UnicodeDecodeError.
+        log.warning("settings.json is not readable (%s); moving it aside", exc)
+        try:
+            os.replace(path, path.with_name(f"{path.name}.bad-{time.strftime('%Y%m%d-%H%M%S')}"))
+        except OSError:
+            pass
+        return defaults
+    try:
+        merged = {**defaults, **validate(data)}
+    except ValueError:
+        # One unknown or out-of-range value (a newer or older version wrote it) must not cost the
+        # owner every other setting: keep each value that still validates, skip the rest.
+        kept: dict[str, Any] = {}
+        for key, value in data.items():
+            try:
+                kept.update(validate({key: value}))
+            except ValueError as exc:
+                log.warning("ignoring setting %s: %s", key, exc)
+        merged = {**defaults, **kept}
     merged["quick_backend"] = "url" if str(merged.get("quick_url") or "").strip() else "hermes"
     if not merged.get("soul_path"):
         merged["soul_path"] = str(directory / "soul.md")

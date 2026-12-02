@@ -134,19 +134,6 @@ def resolve_memory_path(
     if configured:
         return Path(configured).expanduser()
     return plugin_memory.facts_path(state_dir)
-    env_home = os.environ.get("HERMES_HOME", "").strip()
-    base = Path("~/.hermes").expanduser()
-    if not env_home:
-        return base / "profiles" / "default" / "memories" / "MEMORY.md"
-    if "/" not in env_home and "\\" not in env_home and not env_home.startswith("~"):
-        return base / "profiles" / env_home / "memories" / "MEMORY.md"
-    p = Path(env_home).expanduser()
-    if p.parent.name == "profiles" or (p / "memories").exists():
-        return p / "memories" / "MEMORY.md"
-    if p.name == ".hermes" or (p / "profiles").exists():
-        return p / "profiles" / "default" / "memories" / "MEMORY.md"
-    active = p.name or "default"
-    return base / "profiles" / active / "memories" / "MEMORY.md"
 
 
 def append_memory(

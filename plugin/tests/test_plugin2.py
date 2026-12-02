@@ -240,10 +240,12 @@ async def test_slots_message_routes_and_cli(
             mode_msg = json.loads(await asyncio.wait_for(ws.recv(), timeout=2.0))
             slots_msg = json.loads(await asyncio.wait_for(ws.recv(), timeout=2.0))
             character_msg = json.loads(await asyncio.wait_for(ws.recv(), timeout=2.0))
+            settings_msg = json.loads(await asyncio.wait_for(ws.recv(), timeout=2.0))
             assert welcome["type"] == "welcome"
             assert mode_msg["type"] == "mode"
             assert slots_msg == {"v": 2, "type": "slots", "items": []}
             assert character_msg["type"] == "character"
+            assert settings_msg["type"] == "settings" and settings_msg["reason"] == "connect"
 
             res = await asyncio.to_thread(plugin_api.post_slots, {"slots": ["sess-1", "sess-2"]})
             assert res["ok"] is True

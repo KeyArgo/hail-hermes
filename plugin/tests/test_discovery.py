@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from hail_hermes.hub import PocketHub, _lan_ipv4_from_getaddrinfo
+from hail_hermes.hub import PocketHub, _lan_ipv4_addresses, _lan_ipv4_from_getaddrinfo
 from hail_hermes.settings import read_settings, update_settings, validate
 from hail_hermes.store import Store
 
@@ -30,6 +30,34 @@ def test_lan_addresses_survives_getaddrinfo_error(monkeypatch):
 
     monkeypatch.setattr('hail_hermes.hub.socket.getaddrinfo', boom)
     assert _lan_ipv4_from_getaddrinfo() == set()
+
+
+def _fake_lan_interfaces(monkeypatch):
+    infos = [(2, 1, 6, '', ('192.168.1.10', 0))]
+
+    def fake_getaddrinfo(host, port, family=0):
+        return infos
+
+    monkeypatch.setattr('hail_hermes.hub.socket.getaddrinfo', fake_getaddrinfo)
+
+
+def test_macos_never_uses_the_linux_ioctl(monkeypatch):
+    """0x8915 is a Linux ioctl; on macOS the old code returned no address at all."""
+    monkeypatch.setattr('hail_hermes.hub.sys.platform', 'darwin')
+    _fake_lan_interfaces(monkeypatch)
+
+    def no_interfaces():
+        raise AssertionError('macOS must not reach for the Linux ioctl')
+
+    monkeypatch.setattr('hail_hermes.hub.socket.if_nameindex', no_interfaces)
+    assert _lan_ipv4_addresses() == {'192.168.1.10'}
+
+
+def test_a_linux_box_with_no_ioctl_answer_falls_back(monkeypatch):
+    monkeypatch.setattr('hail_hermes.hub.sys.platform', 'linux')
+    monkeypatch.setattr('hail_hermes.hub.socket.if_nameindex', list)
+    _fake_lan_interfaces(monkeypatch)
+    assert _lan_ipv4_addresses() == {'192.168.1.10'}
 
 
 @pytest.mark.asyncio

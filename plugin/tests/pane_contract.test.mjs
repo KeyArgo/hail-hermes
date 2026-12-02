@@ -556,3 +556,172 @@ test('the version chip uses a colour token that is actually bound', () => {
   assert.match(body, /color: build\.dirty \? '#b45309' : textSecondary/)
 })
 
+// The shared link owns the only socket, so what belongs to a socket has to happen once: one hello, one
+// heartbeat, one pane playing the reply. These load just that block and drive it with a fake socket.
+const LINK_START = 'const hailLink = {'
+const LINK_END = '\nfunction PaneTab('
+let linkLoads = 0
+
+async function loadLink() {
+  const start = pluginSrc.indexOf(LINK_START)
+  const end = pluginSrc.indexOf(LINK_END, start)
+  assert.ok(start >= 0 && end > start, 'the shared link block was not found in plugin.js')
+  linkLoads += 1
+  const code = `${pluginSrc.slice(start, end)}\nexport { hailLink, hailLinkSubscribe }\n// load ${linkLoads}\n`
+  return import(`data:text/javascript;charset=utf-8,${encodeURIComponent(code)}`)
+}
+
+function fakeSocketWorld() {
+  const made = []
+  const timers = []
+  const saved = {
+    WebSocket: globalThis.WebSocket,
+    setInterval: globalThis.setInterval,
+    clearInterval: globalThis.clearInterval
+  }
+  class FakeWebSocket {
+    constructor(url) {
+      this.url = url
+      this.readyState = 0
+      this.sent = []
+      made.push(this)
+    }
+    send(payload) { this.sent.push(payload) }
+    close() { this.closed = true; this.readyState = 3; this.onclose?.() }
+    open() { this.readyState = 1; this.onopen?.() }
+    deliver(data) { this.onmessage?.({ data }) }
+    drop() { this.readyState = 3; this.onclose?.() }
+  }
+  globalThis.WebSocket = FakeWebSocket
+  globalThis.setInterval = fn => { timers.push(fn); return timers.length }
+  globalThis.clearInterval = id => { if (id > 0) timers[id - 1] = null }
+  return {
+    made,
+    liveTimers: () => timers.filter(Boolean),
+    restore() {
+      globalThis.WebSocket = saved.WebSocket
+      globalThis.setInterval = saved.setInterval
+      globalThis.clearInterval = saved.clearInterval
+    }
+  }
+}
+
+test('the shared link sends one hello per socket, not one per pane', async () => {
+  const world = fakeSocketWorld()
+  try {
+    const { hailLinkSubscribe } = await loadLink()
+    const seen = []
+    hailLinkSubscribe('ws://hub', { type: 'hello', device_id: 'first' }, () => {}, () => seen.push('a'), () => {})
+    hailLinkSubscribe('ws://hub', { type: 'hello', device_id: 'second' }, () => {}, () => seen.push('b'), () => {})
+    assert.equal(world.made.length, 1, 'two panes must share one socket')
+    const ws = world.made[0]
+    ws.open()
+    assert.deepEqual(ws.sent, [JSON.stringify({ type: 'hello', device_id: 'first' })],
+      'the socket must send exactly one hello, the first pane\'s')
+    assert.deepEqual(seen, ['a', 'b'], 'every pane is still told the link opened')
+    // A pane mounting while the socket is open must not greet the hub a second time.
+    hailLinkSubscribe('ws://hub', { type: 'hello', device_id: 'third' }, () => {}, () => seen.push('c'), () => {})
+    assert.equal(ws.sent.length, 1, 'a late pane must not send another hello')
+    assert.deepEqual(seen, ['a', 'b', 'c'])
+  } finally {
+    world.restore()
+  }
+})
+
+test('a pane joining an open socket is told it is connected and handed the welcome', async () => {
+  const world = fakeSocketWorld()
+  try {
+    const { hailLinkSubscribe } = await loadLink()
+    const first = { opened: 0, messages: [] }
+    hailLinkSubscribe('ws://hub', { type: 'hello', device_id: 'one' },
+      data => first.messages.push(data), () => { first.opened += 1 }, () => {})
+    const ws = world.made[0]
+    ws.open()
+    assert.equal(first.opened, 1, 'nobody starts connected before the socket opens')
+    const welcome = JSON.stringify({ type: 'welcome', v: 2 })
+    ws.deliver(welcome)
+    assert.deepEqual(first.messages, [welcome])
+    // The hub drops a silent socket, so the first welcome starts exactly one heartbeat.
+    assert.equal(world.liveTimers().length, 1, 'one heartbeat per socket')
+    const late = { opened: 0, closed: 0, messages: [] }
+    hailLinkSubscribe('ws://hub', { type: 'hello', device_id: 'two' },
+      data => late.messages.push(data), () => { late.opened += 1 }, () => { late.closed += 1 })
+    assert.equal(late.opened, 1, 'a late pane must be told the socket is already open')
+    assert.deepEqual(late.messages, [welcome], 'and given the welcome it missed')
+    assert.equal(world.liveTimers().length, 1, 'a late pane must not start a second heartbeat')
+    world.liveTimers()[0]()
+    assert.equal(ws.sent.filter(m => JSON.parse(m).type === 'ping').length, 1, 'one ping per tick')
+  } finally {
+    world.restore()
+  }
+})
+
+test('binary audio frames play in one pane, text reaches every pane', async () => {
+  const world = fakeSocketWorld()
+  try {
+    const { hailLinkSubscribe } = await loadLink()
+    const a = []
+    const b = []
+    hailLinkSubscribe('ws://hub', null, data => a.push(data), null, null)
+    const ws = world.made[0]
+    ws.open()
+    hailLinkSubscribe('ws://hub', null, data => b.push(data), null, null)
+    const state = JSON.stringify({ type: 'state', screen: 'idle' })
+    ws.deliver(state)
+    assert.deepEqual(a, [state])
+    assert.deepEqual(b, [state], 'text frames are shared')
+    const frame = new ArrayBuffer(640)
+    ws.deliver(frame)
+    assert.deepEqual(a, [state, frame], 'the first live pane plays the reply')
+    assert.deepEqual(b, [state], 'the second pane must not play it too')
+  } finally {
+    world.restore()
+  }
+})
+
+test('a replaced socket is closed, and its late events do not reach the panes', async () => {
+  const world = fakeSocketWorld()
+  try {
+    const { hailLinkSubscribe } = await loadLink()
+    const pane = { opened: 0, closed: 0, messages: [] }
+    const handler = () => { pane.closed += 1 }
+    hailLinkSubscribe('ws://old', { type: 'hello', device_id: 'one' },
+      data => pane.messages.push(data), () => { pane.opened += 1 }, handler)
+    const old = world.made[0]
+    old.open()
+    old.deliver(JSON.stringify({ type: 'welcome', v: 2 }))
+    hailLinkSubscribe('ws://new', { type: 'hello', device_id: 'two' },
+      data => pane.messages.push(data), () => { pane.opened += 1 }, handler)
+    assert.equal(world.made.length, 2, 'a new address gets a new socket')
+    assert.ok(old.closed, 'the superseded socket must be closed, not left running')
+    assert.equal(pane.closed, 0, 'replacing the socket is not a connection failure')
+    // Its close may still arrive afterwards; by then it is nobody's socket.
+    old.drop()
+    old.deliver('{"type":"transcript","role":"assistant","text":"stale","final":true}')
+    assert.equal(pane.closed, 0, 'a discarded socket must not send the panes back to connecting')
+    assert.ok(!pane.messages.some(m => String(m).includes('stale')), 'nor deliver its messages')
+    const fresh = world.made[1]
+    fresh.open()
+    assert.deepEqual(fresh.sent, [JSON.stringify({ type: 'hello', device_id: 'two' })])
+  } finally {
+    world.restore()
+  }
+})
+
+test('the last pane leaving closes the socket', async () => {
+  const world = fakeSocketWorld()
+  try {
+    const { hailLink, hailLinkSubscribe } = await loadLink()
+    const one = hailLinkSubscribe('ws://hub', null, () => {}, null, null)
+    const two = hailLinkSubscribe('ws://hub', null, () => {}, null, null)
+    const ws = world.made[0]
+    ws.open()
+    one.release()
+    assert.ok(!ws.closed, 'one pane unmounting must not close a socket another pane still holds')
+    two.release()
+    assert.ok(ws.closed, 'the last pane out closes it')
+    assert.equal(hailLink.ws, null)
+  } finally {
+    world.restore()
+  }
+})

@@ -336,6 +336,8 @@ async def test_reconnect_mid_turn_keeps_old_turn_and_new_conn_hears_nothing_stal
                 await new.hello(device_id, token=token)
                 welcome = await new.expect("welcome")
                 assert welcome["device_id"] == device_id and welcome["state"] == "idle"
+                # The hub pushes settings once right after the welcome.
+                await new.read_connect_settings()
                 # The old turn is still waiting on its agent; nothing stale reaches the new connection.
                 assert await new.silent(0.3)
                 assert not agent.cancelled.is_set()

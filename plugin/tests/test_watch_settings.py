@@ -112,3 +112,39 @@ async def test_unknown_setting_is_a_named_error(state_dir):
         await c.send("set_setting", req="r7", key="lan_enabled", value=True)
         msg = await c.expect("setting_error")
         assert msg["code"] == "bad_setting"
+
+
+async def test_the_speak_toggle_is_saved_where_the_hub_reads_it(state_dir):
+    """The watch's "speak" switch used to write a key the settings layer refused."""
+    from hail_hermes.settings import read_settings
+
+    async with running_hub(state_dir) as hub, Client.open(hub) as c:
+        await c.pair()
+        await c.send("set_setting", req="r8", key="speak", value=False)
+        msg = await c.expect("settings_changed")
+        assert msg["key"] == "speak"
+        assert msg["speak_replies"] is False
+        assert read_settings(state_dir)["speak_replies"] is False
+
+        await c.send("set_setting", req="r9", key="speak", value=True)
+        assert (await c.expect("settings_changed"))["speak_replies"] is True
+        assert read_settings(state_dir)["speak_replies"] is True
+
+
+async def test_switching_speak_off_stops_the_audio_but_not_the_words(state_dir):
+    from conftest import EchoTTS, RecordingSTT, is_type
+    from hail_hermes.settings import update_settings
+
+    update_settings(state_dir, {"speak_replies": False})
+    stt = RecordingSTT("hello")
+    async with running_hub(state_dir, tts=EchoTTS(stt)) as hub, Client.open(hub) as c:
+        await c.pair()
+        await c.send("text", text="Are you there?")
+        msgs = await c.until(is_type("state", screen="idle"))
+        assert not [m for m in msgs if isinstance(m, dict) and m.get("type") == "audio_start"]
+        finals = [
+            m["text"] for m in msgs
+            if isinstance(m, dict) and m.get("type") == "transcript"
+            and m.get("role") == "assistant" and m.get("final")
+        ]
+        assert finals, "the answer must still arrive as text"

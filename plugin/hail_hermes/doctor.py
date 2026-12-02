@@ -154,7 +154,17 @@ def launcher_blocked() -> tuple[bool, str]:
     if launcher is None:
         return False, ""
     try:
-        out = subprocess.run([str(launcher), "--version"], capture_output=True, text=True, timeout=20)
+        from .audio import child_env
+
+        # A version probe has no business inheriting the app's API keys; use the same allow-list every
+        # other helper process gets. None means "inherit", used only when the helper cannot load.
+        environment: dict[str, str] | None = child_env()
+    except Exception:  # noqa: BLE001 - a helper import failure must not hide the launcher check
+        environment = None
+    try:
+        out = subprocess.run(
+            [str(launcher), "--version"], capture_output=True, text=True, timeout=20, env=environment,
+        )
     except OSError as exc:
         winerror = getattr(exc, "winerror", None)
         detail = str(exc)
@@ -335,7 +345,7 @@ def run_checks(
         "speech", have_stt, "Speech-to-text is installed",
         "faster-whisper is present" if have_stt
         else "faster-whisper is missing, so the watch would hear you and answer nothing",
-        "reinstall with dependencies: hermes plugins install inovinlabs/hail-hermes --yes-deps --force",
+        "reinstall with dependencies: hermes plugins install KeyArgo/hail-hermes --yes-deps --force",
     ))
 
     return checks
@@ -352,8 +362,12 @@ def autofix(*, port: int = DEFAULT_PORT, state_dir: str | Path | None = None) ->
         try:
             from .autostart import restart_hub
 
-            restart_hub(state_dir)
+            outcome = restart_hub(state_dir)
             done.append("started the hub")
+            # The restart path refuses to kill a process it cannot confirm is the hub; say so rather
+            # than implying the old one was replaced.
+            if outcome.get("note"):
+                done.append(str(outcome["note"]))
         except Exception as exc:  # noqa: BLE001 - a doctor that crashes is useless
             done.append(f"could not start the hub: {exc}")
 

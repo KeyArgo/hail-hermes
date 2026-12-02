@@ -37,7 +37,10 @@ def append_fact(state_dir: str | Path | None, fact: str) -> Path:
         raise ValueError("memory fact must not be empty")
     target = facts_path(state_dir)
     target.parent.mkdir(parents=True, exist_ok=True)
-    with open(target, "a+", encoding="utf-8") as fh:
+    # Owner-only, like settings and tokens: what someone asked Hermes to remember is private.
+    # Read-write rather than write-only because the trailing-newline check reads the last byte.
+    fd = os.open(target, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o600)
+    with os.fdopen(fd, "a+", encoding="utf-8") as fh:
         filelock.lock(fh)
         try:
             fh.seek(0, os.SEEK_END)

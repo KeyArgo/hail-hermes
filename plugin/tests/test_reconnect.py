@@ -36,6 +36,8 @@ async def test_new_connection_replaces_old_one(state_dir):
             async with Client.open(hub) as new:
                 await new.hello(device_id, token=token)
                 await new.expect("welcome")
+                # The hub pushes settings once right after the welcome.
+                await new.read_connect_settings()
                 with pytest.raises(ConnectionClosed) as info:
                     await old.recv()
                 assert info.value.rcvd.code == 4001

@@ -111,3 +111,27 @@ async def test_a_sleeping_watch_cannot_stall_the_push(state_dir) -> None:
     elapsed = asyncio.get_running_loop().time() - started
     assert sent == 1, "the healthy device still gets its settings"
     assert elapsed < 5, "the push returned promptly instead of waiting on the sleeping socket"
+
+
+async def test_connecting_is_enough_to_be_sent_the_settings(state_dir) -> None:
+    """The push belongs to connecting, not to a voice command.
+
+    It used to sit inside the "switch to quick ask" branch, so a watch that simply connected was
+    never told anything until it asked.
+    """
+    from conftest import Client, running_hub
+
+    async with running_hub(state_dir) as hub:
+        async with Client.open(hub) as c:
+            device_id, token, _ = await c.pair()
+            assert c.connect_settings is not None, "pairing never saw a settings push"
+            assert c.connect_settings["reason"] == "connect"
+            character = c.connect_settings["character"]
+            assert character
+        async with Client.open(hub) as c:
+            # A plain token reconnect, with no voice command of any kind.
+            await c.hello(device_id, token=token)
+            await c.expect("welcome")
+            pushed = await c.expect("settings")
+            assert pushed["reason"] == "connect"
+            assert pushed["character"] == character
