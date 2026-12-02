@@ -96,7 +96,7 @@ at 1:10 and not before — the panel is what every judge has.
 | 0:46–0:58 | **Character**: switch skin, preview a voice | face and voice change live | "Two voices, several faces, switchable live." |
 | 0:58–1:10 | **Settings → Brain**: type `gem` in the search, pick a model, show `1 of 5 chosen`, reorder with the arrows | the pill in the header changes source | "Any model — local or hosted. Search it, pin your five, order them." |
 | 1:10–1:26 | Start the simulator, approve the four-digit code on **Talk**, then ask the same question and let the wrist answer | the pairing banner, then the watch speaking | "Pair a watch in four digits. Same agent, same session, from your wrist." |
-| 1:26–1:33 | Scroll the rail once, end on the version pill | the app with Hail Hermes as a destination | `hermes plugins install inovinlabs/hail-hermes` |
+| 1:26–1:33 | Scroll the rail once, end on the version pill | the app with Hail Hermes as a destination | `hermes plugins install KeyArgo/hail-hermes` |
 
 **The claim the 90 seconds must land:** this is not a watch accessory and not a settings page — the
 desktop panel is a working conversation with a voice and a face, and the wrist is the same agent

@@ -2,7 +2,7 @@
 
 **Talk to your Hermes agent out loud — in the desktop panel, or from a watch it pairs with in four digits.**
 
-[![checks](https://github.com/inovinlabs/hail-hermes/actions/workflows/checks.yml/badge.svg)](https://github.com/inovinlabs/hail-hermes/actions/workflows/checks.yml)
+[![checks](https://github.com/KeyArgo/hail-hermes/actions/workflows/checks.yml/badge.svg)](https://github.com/KeyArgo/hail-hermes/actions/workflows/checks.yml)
 ![tests](https://img.shields.io/badge/tests-403%20passing-brightgreen)
 ![pane harness](https://img.shields.io/badge/pane%20harness-32%20checks-brightgreen)
 ![version](https://img.shields.io/badge/version-1.0.0-blue)
@@ -18,7 +18,7 @@ self-hosted agent gets a voice, a face, scheduled nudges, and the wrist's batter
 **The panel is the product and needs no hardware**; the watch is the extension you pair later.
 
 ```bash
-hermes plugins install inovinlabs/hail-hermes --yes-deps --enable
+hermes plugins install KeyArgo/hail-hermes --yes-deps --enable
 ```
 
 Then restart Hermes Desktop and click **Hail Hermes** in the left rail — the plugin is a page in the

@@ -5,7 +5,7 @@ Two commands and one switch. You do not copy files anywhere.
 ## 1. Install the plugin
 
 ```bash
-hermes plugins install inovinlabs/hail-hermes --yes-deps --enable
+hermes plugins install KeyArgo/hail-hermes --yes-deps --enable
 ```
 
 That is the real repo — source, tests, watch app and all. One command, dependencies included, plugin

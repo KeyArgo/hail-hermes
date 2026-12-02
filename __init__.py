@@ -1,4 +1,4 @@
-"""Repo-root entry so `hermes plugins install inovinlabs/hail-hermes` works.
+"""Repo-root entry so `hermes plugins install KeyArgo/hail-hermes` works.
 
 The plugin's real code lives in ``plugin/hail_hermes/`` (a pip layout the tests import from). Hermes
 installs a *directory* plugin and looks for ``__init__.py`` beside ``plugin.yaml``, so this wrapper
