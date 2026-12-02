@@ -62,8 +62,8 @@ adb install -r hail-wear-1.0.0-debug.apk
 ```
 
 Requires **Wear OS 3 or newer** (the APK's `minSdk` is 30 — Galaxy Watch 4 and later). To build it
-yourself instead, you need a JDK, the Android SDK (platform 35) and `cd wear && ./gradlew
-:app:assembleDebug`; a machine with only a Java *runtime* will fail with
+yourself instead, you need a JDK, the Android SDK (platform 35) and Gradle, then `cd wear && gradle wrapper && ./gradlew
+:app:assembleDebug` (the wrapper jar is generated, not committed); a machine with only a Java *runtime* will fail with
 `Toolchain installation … does not provide the required capabilities: [JAVA_COMPILER]`.
 
 Then, with the app on the watch:

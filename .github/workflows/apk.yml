@@ -32,7 +32,7 @@ jobs:
       # from a known Gradle distribution instead (review #154028, item 1).
       - name: Generate the Gradle wrapper
         working-directory: wear
-        run: gradle wrapper --gradle-version 8.7 --distribution-type bin
+        run: gradle wrapper --gradle-version 8.10.2 --distribution-type bin
       - name: Build
         working-directory: wear
         run: ./gradlew ${{ inputs.variant || ':app:assembleDebug' }} --no-daemon

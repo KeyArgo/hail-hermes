@@ -34,11 +34,12 @@ adb install -r hail-wear-1.0.0-debug.apk
 
 ## 2. Build it yourself, if you would rather
 
-You need a **JDK** (not a JRE), the Android SDK with platform 35, and Gradle — the wrapper fetches
-Gradle itself:
+You need a **JDK** (not a JRE), the Android SDK with platform 35, and Gradle. The wrapper jar is not committed
+(it is a binary nobody can review), so generate it once:
 
 ```bash
 cd wear
+gradle wrapper   # once; writes gradle/wrapper/gradle-wrapper.jar
 ./gradlew :app:assembleDebug
 # → app/build/outputs/apk/debug/app-debug.apk
 ```
