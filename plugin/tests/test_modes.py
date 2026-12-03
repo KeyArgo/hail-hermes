@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import socketserver
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -23,6 +24,20 @@ Weekly grocery list       /home/user     2d ago        20260417_093000_b2
 Morning standup notes     ~/notes       yesterday     sess_standup_03
 … 4 more not shown
 """
+
+
+class _NoLookupHTTPServer(ThreadingHTTPServer):
+    """ThreadingHTTPServer without the reverse-DNS lookup in ``server_bind``.
+
+    ``HTTPServer.server_bind`` calls ``socket.getfqdn``, which on hosted macOS runners can stall long
+    enough to eat the whole 30 s test budget before the hub even starts.
+    """
+
+    def server_bind(self) -> None:
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = str(host)
+        self.server_port = port
 
 
 class FakeSSEServer:
@@ -56,7 +71,7 @@ class FakeSSEServer:
             def log_message(self, format, *args):
                 return
 
-        self._httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self._httpd = _NoLookupHTTPServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self._httpd.server_address[1]}"
         self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True)
 
@@ -241,6 +256,14 @@ async def test_handoff_split_marker_speaks_on_it_and_delivers_result_later(state
                 await asyncio.wait_for(full.started.wait(), 2.0)
                 # Interrupt while idle must not cancel the background hand-off
                 await c.send("interrupt")
+                # Release only once the hub has handled the interrupt. Releasing straight after sending it
+                # raced the hub's reader: on Python 3.11 the answer was queued first and the late interrupt
+                # cleared it, so the test measured scheduling order instead of hand-off behaviour.
+                for _ in range(250):
+                    if any(s.interrupted_pending for s in hub.sessions.values()):
+                        break
+                    await asyncio.sleep(0.02)
+                assert any(s.interrupted_pending for s in hub.sessions.values()), "the hub never saw the interrupt"
                 assert not full.cancelled.is_set()
 
                 # Release the background hand-off while device is idle -> spoken (transcript + audio)
