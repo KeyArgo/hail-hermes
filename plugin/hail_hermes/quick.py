@@ -160,7 +160,9 @@ def append_memory(
 
     target = resolve_memory_path(state_dir=state_dir, memory_path=memory_path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    with open(target, "a+", encoding="utf-8") as fh:
+    # A new file starts owner-only: it holds what was said out loud. An existing file keeps its mode,
+    # since the owner chose this path and may share it on purpose.
+    with os.fdopen(os.open(target, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o600), "a+", encoding="utf-8") as fh:
         filelock.lock(fh)
         try:
             fh.seek(0, os.SEEK_END)
