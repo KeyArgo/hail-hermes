@@ -69,7 +69,8 @@ class Store:
 
     def __init__(self, state_dir: Path | str | None = None):
         self.dir = Path(state_dir).expanduser() if state_dir else default_state_dir()
-        self.dir.mkdir(parents=True, exist_ok=True)
+        # Owner-only when this creates it: the folder holds device tokens, logs and turn history.
+        self.dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.devices_path = self.dir / "devices.json"
         self.devices_lock_path = self.dir / "devices.lock"
         self.live_path = self.dir / "live.json"

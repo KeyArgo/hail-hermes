@@ -141,3 +141,29 @@ def test_a_mac_whose_name_resolves_to_loopback_still_finds_its_lan_address(monke
     monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: [(2, 1, 6, "", ("127.0.0.1", 0))])
     monkeypatch.setattr(hub_module, "_lan_ipv4_from_route", lambda: "192.168.1.20")
     assert hub_module._lan_ipv4_from_getaddrinfo() == {"192.168.1.20"}
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows does not enforce Unix permission bits")
+def test_configured_memory_file_is_created_owner_only(tmp_path):
+    from hail_hermes.quick import append_memory
+
+    target = tmp_path / "notes" / "memory.md"
+    old = os.umask(0o022)
+    try:
+        append_memory("the garage code is private", state_dir=tmp_path, memory_path=target)
+    finally:
+        os.umask(old)
+    assert "garage code" in target.read_text(encoding="utf-8")
+    assert stat.S_IMODE(target.stat().st_mode) == 0o600
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows does not enforce Unix permission bits")
+def test_new_state_dir_is_owner_only(tmp_path):
+    from hail_hermes.store import Store
+
+    old = os.umask(0o022)
+    try:
+        store = Store(tmp_path / "fresh-state")
+    finally:
+        os.umask(old)
+    assert stat.S_IMODE(store.dir.stat().st_mode) == 0o700

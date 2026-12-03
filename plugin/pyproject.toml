@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hail-hermes"
-version = "1.0.0-dev.4"
+version = "1.0.0"
 description = "Hail Hermes hub: WebSocket hub + Hermes plugin bridging phones/watches to the Hermes agent"
 readme = "README.md"
 requires-python = ">=3.11"

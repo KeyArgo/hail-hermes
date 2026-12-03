@@ -4,7 +4,7 @@ Versions follow the suite's `VERSIONING-STANDARD.md`: `plugin.yaml` names the re
 each build carries its real identity (version · commit · date · dirty) from `version_stamp.py`,
 shown **in the pane header** and at `GET /v1/version`. The status bar carries only the ⌚ chip.
 
-## [1.0.0] — unreleased
+## [1.0.0] — 2026-12-03
 
 ### A destination in the app
 - **A left-rail entry.** `SIDEBAR_NAV_AREA` gives Hail Hermes a place in Hermes Desktop's own sidebar,
