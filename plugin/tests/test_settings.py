@@ -163,6 +163,8 @@ def test_restart_hub_refuses_pid_without_hail_hermes(
     # The wait-for-exit loop asks the OS whether the pid is still there; keep that answer out of
     # the fake kill above, which would otherwise count as one more signal on every poll.
     monkeypatch.setattr(plugin_api, "_pid_alive", lambda pid: False)
+    # The recorded pid is a live program that is not the hub — the case the refusal exists for.
+    monkeypatch.setattr(plugin_api, "_pid_running", lambda pid: True)
     monkeypatch.setattr(plugin_api, "ensure_hub", lambda state_dir: ensured.append(state_dir) or True)
 
     refused = plugin_api.restart_hub()
