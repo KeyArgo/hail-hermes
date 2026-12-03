@@ -274,7 +274,10 @@ _PROC_ROOT = Path("/proc")
 def _run_probe(argv: list[str]) -> str:
     """Run a short read-only probe and return its stdout, or "" when it cannot run."""
     try:
-        out = subprocess.run(argv, capture_output=True, text=True, timeout=20)
+        from .audio import child_env
+
+        # Probes read process tables; they have no use for the app's API keys.
+        out = subprocess.run(argv, capture_output=True, text=True, timeout=20, env=child_env())
     except (OSError, subprocess.SubprocessError):
         return ""
     return (out.stdout or "").strip()
@@ -308,23 +311,44 @@ def _process_command(pid: int) -> str:
     return raw.replace(b"\x00", b" ").decode("utf-8", errors="replace").strip()
 
 
-def _is_hub_process(pid: int) -> bool:
+def _is_hub_process(pid: int, state_dir: Path | None = None) -> bool:
     """Is this pid really Hail Hermes? Nothing is killed until this says yes.
 
     The recorded pid — or whoever holds the port — may belong to an unrelated program by now, because
     pids are recycled. Taking that program down is a far worse outcome than leaving a stale hub alone.
     """
-    return looks_like_hub(_process_command(pid))
+    return looks_like_hub(_process_command(pid), state_dir)
 
 
-def looks_like_hub(command: str) -> bool:
-    """Does this command line start a Hail Hermes hub, however it was launched?"""
-    command = command.lower()
-    if "hail_hermes" in command:
-        return True
-    # The usual launch is `hermes hail --state-dir <dir> serve`, which never names the module.
-    words = command.replace("\\", " ").replace("/", " ").split()
-    return "hail" in words and "serve" in words
+def looks_like_hub(command: str, state_dir: str | Path | None = None) -> bool:
+    """Is this command line a Hail Hermes hub — and, when ``state_dir`` is given, this one?
+
+    Strict on purpose: whatever it accepts may be killed. A command only counts when it runs the
+    `serve` command, through either the module (`python -m hail_hermes … serve`, or the plugin-dir
+    fallback that sets argv to `['hail_hermes', …, 'serve']`) or the launcher (`hermes hail … serve`).
+    An editor with a plugin file open, `hermes hail doctor`, or `grep hail serve` is not a hub. A hub
+    that names a different `--state-dir` belongs to another profile and is not ours to stop.
+    """
+    tokens = [token.strip("'\"[](),") for token in command.lower().split()]
+    tokens = [token for token in tokens if token]
+    if "serve" not in tokens:
+        return False
+    serve_at = tokens.index("serve")
+    by_module = "hail_hermes" in tokens[:serve_at]
+    by_launcher = False
+    if "hail" in tokens[:serve_at]:
+        hail_at = tokens.index("hail")
+        program = tokens[hail_at - 1].replace("\\", "/").rsplit("/", 1)[-1] if hail_at else ""
+        by_launcher = program in ("hermes", "hermes.exe")
+    if not (by_module or by_launcher):
+        return False
+    if state_dir is not None and "--state-dir" in tokens:
+        at = tokens.index("--state-dir")
+        named = tokens[at + 1] if at + 1 < len(tokens) else ""
+        wanted = os.path.normcase(os.path.normpath(str(state_dir))).lower()
+        if os.path.normcase(os.path.normpath(named)).lower() != wanted:
+            return False
+    return True
 
 
 def _listener_pid(port: int) -> int | None:
@@ -380,7 +404,7 @@ def restart_hub(state_dir: str | Path | None, *, timeout: float = 30.0) -> dict[
         candidates.append(listener)
     pid: int | None = None
     for candidate in candidates:
-        if _is_hub_process(candidate):
+        if _is_hub_process(candidate, directory):
             pid = candidate
             break
         # A recycled pid belongs to somebody else now. Killing it would take down an unrelated program;

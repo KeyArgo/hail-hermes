@@ -29,7 +29,11 @@ def test_lan_addresses_survives_getaddrinfo_error(monkeypatch):
         raise OSError('no hostname')
 
     monkeypatch.setattr('hail_hermes.hub.socket.getaddrinfo', boom)
+    # With the name lookup broken, the routed-interface probe is the only source left.
+    monkeypatch.setattr('hail_hermes.hub._lan_ipv4_from_route', lambda: '')
     assert _lan_ipv4_from_getaddrinfo() == set()
+    monkeypatch.setattr('hail_hermes.hub._lan_ipv4_from_route', lambda: '192.168.1.30')
+    assert _lan_ipv4_from_getaddrinfo() == {'192.168.1.30'}
 
 
 def _fake_lan_interfaces(monkeypatch):

@@ -2349,7 +2349,9 @@ function WristPane({ ctx, initialTab }) {
       () => {
         cancelCaptureDiscard()
         if (wantConnectionRef.current) scheduleReconnect()
-      }
+      },
+      // Another pane pressed Stop or asked something new: this pane's player may be the one speaking.
+      () => playbackRef.current.flush()
     )
     wsRef.current = {
       send: payload => link.send(payload),
@@ -3679,8 +3681,15 @@ const hailLink = {
   refs: 0,
   hbStop: null,
   hello: null, // the first subscriber's payload: the hub answers a second hello with error("internal")
-  welcome: null // the last welcome heard, so a pane that mounts late still learns it is connected
+  welcome: null, // the last welcome heard, so a pane that mounts late still learns it is connected
+  speaker: null // the pane that asked last: the reply's sound plays there
 };
+
+// The message type of an outgoing frame, without trusting it to be JSON.
+function hailLinkKind(payload) {
+  if (typeof payload !== 'string') return ''
+  try { return JSON.parse(payload)?.type || '' } catch { return '' }
+}
 
 function hailLinkStopHeartbeat() {
   if (hailLink.hbStop) {
@@ -3713,8 +3722,8 @@ function hailLinkTell(sub, data) {
   try { sub.onMessage(data) } catch { /* one bad listener */ }
 }
 
-function hailLinkSubscribe(url, hello, onMessage, onOpen, onClose) {
-  const sub = { onMessage, onOpen, onClose };
+function hailLinkSubscribe(url, hello, onMessage, onOpen, onClose, onFlush) {
+  const sub = { onMessage, onOpen, onClose, onFlush };
   hailLink.subs.add(sub);
   hailLink.refs += 1;
   if (hailLink.ws && (hailLink.url !== url || hailLink.ws.readyState > 1)) hailLinkDropSocket()
@@ -3743,8 +3752,10 @@ function hailLinkSubscribe(url, hello, onMessage, onOpen, onClose) {
         return
       }
       // Two mounted panes both played the spoken reply, so it came out twice. The sound is one reply for
-      // one turn: the first live subscriber plays binary frames, while text goes to every pane.
-      const player = hailLink.subs.values().next().value
+      // one turn: the pane that asked plays it (or, failing that, the newest pane); text goes to every pane.
+      const player = hailLink.speaker && hailLink.subs.has(hailLink.speaker)
+        ? hailLink.speaker
+        : [...hailLink.subs].pop()
       if (player) hailLinkTell(player, ev.data)
     }
     ws.onclose = () => {
@@ -3762,10 +3773,24 @@ function hailLinkSubscribe(url, hello, onMessage, onOpen, onClose) {
     if (hailLink.welcome) hailLinkTell(sub, hailLink.welcome)
   }
   return {
-    send: payload => { const ws = hailLink.ws; if (ws && ws.readyState === 1) ws.send(payload) },
+    send: payload => {
+      const ws = hailLink.ws
+      if (!ws || ws.readyState !== 1) return
+      const kind = hailLinkKind(payload)
+      if (kind === 'interrupt' || kind === 'text' || kind === 'audio_start') {
+        // Stop, or a new question, from any pane silences every pane: only one of them was playing,
+        // and it may not be this one.
+        for (const each of [...hailLink.subs]) {
+          if (each !== sub) { try { each.onFlush?.() } catch { /* one bad listener */ } }
+        }
+        if (kind !== 'interrupt') hailLink.speaker = sub
+      }
+      ws.send(payload)
+    },
     readyState: () => (hailLink.ws ? hailLink.ws.readyState : 3),
     release: () => {
       hailLink.subs.delete(sub)
+      if (hailLink.speaker === sub) hailLink.speaker = null
       hailLink.refs -= 1
       // Do not close just because one instance unmounted: another is very likely mounting right now, and
       // closing here is what turns a remount into a flap.

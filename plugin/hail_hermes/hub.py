@@ -105,12 +105,33 @@ def _lan_ipv4_from_getaddrinfo() -> set[str]:
     try:
         infos = socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
     except OSError:
-        return addresses
+        infos = []
     for info in infos:
         address = info[4][0]
         if not ipaddress.ip_address(address).is_loopback:
             addresses.add(address)
+    if not addresses:
+        # Many Macs resolve their own name only to 127.0.0.1. Ask the OS which interface it would
+        # route through instead (a UDP connect sends no packet).
+        routed = _lan_ipv4_from_route()
+        if routed:
+            addresses.add(routed)
     return addresses
+
+
+def _lan_ipv4_from_route() -> str:
+    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        probe.connect(("192.0.2.1", 9))  # TEST-NET-1: routable-looking, never answered
+        address = probe.getsockname()[0]
+    except OSError:
+        return ""
+    finally:
+        probe.close()
+    try:
+        return "" if ipaddress.ip_address(address).is_loopback or address == "0.0.0.0" else address
+    except ValueError:
+        return ""
 
 
 def _lan_ipv4_addresses() -> set[str]:
@@ -543,8 +564,12 @@ class PocketHub:
                 continue
             for nudge in fired:
                 try:
-                    await self._send(sess.ws, P.msg("notify", title="Hail Hermes", body=nudge["text"]))
-                except Exception:  # one dead socket must not stop the rest
+                    # A watch asleep on a full send buffer must not hold up every other device's nudge.
+                    await asyncio.wait_for(
+                        self._send(sess.ws, P.msg("notify", title="Hail Hermes", body=nudge["text"])),
+                        NUDGE_SEND_SECONDS,
+                    )
+                except Exception:  # one dead or stuck socket must not stop the rest
                     log.warning("nudge delivery failed for %s", sess.device.device_id, exc_info=True)
                     continue
                 delivered += 1
@@ -758,7 +783,10 @@ class PocketHub:
         # Sent once, right after the welcome: the watch should never spend a connection showing the
         # settings it had yesterday because nobody told it they changed.
         try:
-            await self._send(ws, P.msg("settings", reason="connect", **self._watch_settings_payload()))
+            # Built in a worker thread: it lists models, which may ask a local endpoint and take seconds,
+            # and every other device's audio and heartbeats share this loop.
+            payload = await asyncio.to_thread(self._watch_settings_payload)
+            await self._send(ws, P.msg("settings", reason="connect", **payload))
         except Exception:  # a stale settings payload must not refuse the connection
             log.warning("connect settings push failed", exc_info=True)
         count = self._handoff_counts.get(device.device_id, 0)
@@ -1315,7 +1343,11 @@ class PocketHub:
             patch["voice_session"] = "pinned" if str(value or "") else "new"
             patch["pinned_session_id"] = str(value or "")
         elif canonical == "speak":
-            patch["speak_replies"] = bool(value)
+            spoken = _setting_flag(value)
+            if spoken is None:
+                await self._send(sess.ws, P.msg("setting_error", req=req, code="bad_value"))
+                return
+            patch["speak_replies"] = spoken
 
         if patch:
             try:
@@ -1382,8 +1414,14 @@ class PocketHub:
     def _character_voice(self) -> str:
         return character_info(state_dir=self.store.dir)["voice"]
 
-    def _replies_spoken(self) -> bool:
-        """Whether answers should be read aloud; the watch may switch this off."""
+    def _replies_spoken(self, sess: Session) -> bool:
+        """Whether answers to this device are read aloud.
+
+        The switch is the watch's (its speaker, its wrist): the desktop pane keeps speaking either way, so
+        turning the watch quiet cannot silence the computer.
+        """
+        if sess.device.kind == "desktop":
+            return True
         return bool(read_settings(self.store.dir).get("speak_replies", True))
 
     async def _synthesize(self, text: str) -> bytes:
@@ -2146,7 +2184,7 @@ class PocketHub:
                     raw_stream = _with_slot_bind(raw_stream, mode_title or "")
                 deltas = _filter_handoff_marker(raw_stream)
 
-            if self.config.stream_speech and self.tts is not None and self._replies_spoken():
+            if self.config.stream_speech and self.tts is not None and self._replies_spoken(sess):
                 await self._streamed_text_turn(sess, gen, text, deltas)
                 if own_timing and timing is not None:
                     log.info("turn timing: %s", timing.format())
@@ -2510,7 +2548,7 @@ class PocketHub:
     async def _speak_audio(self, sess: Session, gen: int, text: str) -> None:
         if self.tts is None or not text or not self._live(sess, gen):
             return
-        if not self._replies_spoken():
+        if not self._replies_spoken(sess):
             # The owner switched spoken replies off; the words already went out as text.
             return
         # Speak long text in sentence-sized pieces. One huge synthesis request is slow,
@@ -2729,6 +2767,25 @@ def _allowed_device_origin(origin: str) -> bool:
         return bool(parsed.scheme and origin.startswith(parsed.scheme + "://"))
     except ValueError:
         return False
+
+
+# How long one nudge may wait on one device's socket before it counts as not delivered there.
+NUDGE_SEND_SECONDS = 5.0
+
+
+def _setting_flag(value: Any) -> bool | None:
+    """A yes/no setting as a device sends it. The Wear codec sends every value as text, so "false" must
+    read as off — `bool("false")` is True. None means the value is not a yes or a no."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)) and value in (0, 1):
+        return bool(value)
+    text = str(value or "").strip().lower()
+    if text in ("1", "true", "yes", "on"):
+        return True
+    if text in ("0", "false", "no", "off"):
+        return False
+    return None
 
 
 def _battery(raw: dict[str, Any]) -> dict[str, Any]:

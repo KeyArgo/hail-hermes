@@ -40,6 +40,9 @@ def append_fact(state_dir: str | Path | None, fact: str) -> Path:
     # Owner-only, like settings and tokens: what someone asked Hermes to remember is private.
     # Read-write rather than write-only because the trailing-newline check reads the last byte.
     fd = os.open(target, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o600)
+    if hasattr(os, "fchmod"):
+        # A file an earlier version created with the umask is tightened on the next write.
+        os.fchmod(fd, 0o600)
     with os.fdopen(fd, "a+", encoding="utf-8") as fh:
         filelock.lock(fh)
         try:

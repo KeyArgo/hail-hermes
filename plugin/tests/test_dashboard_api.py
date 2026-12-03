@@ -590,3 +590,40 @@ def test_restart_does_not_probe_a_hub_that_is_already_gone(monkeypatch, api_modu
     assert api_module.restart_hub() == {"ok": True, "started": True}
     assert fake.commands == [] and kills == []
     assert ensured == [str(tmp_path)]
+
+
+def test_restart_does_not_start_a_second_hub_while_the_first_is_still_running(monkeypatch, api_module, tmp_path):
+    """A hub slow to exit must not lose its records to a replacement racing it for the port."""
+    (tmp_path / "live.json").write_text(json.dumps({"pid": 4242}), encoding="utf-8")
+    monkeypatch.setattr(api_module, "_PROC_ROOT", tmp_path / "no-proc")
+    monkeypatch.setattr(api_module, "subprocess", FakeSubprocess("/usr/bin/hermes hail serve\n"))
+    kills, ensured = _fake_restart_gates(monkeypatch, api_module)
+    monkeypatch.setattr(api_module, "_pid_alive", lambda pid: True)
+    monkeypatch.setattr(api_module, "_RESTART_STOP_SECONDS", 0.1)
+
+    result = api_module.restart_hub()
+
+    assert result["ok"] is False and "did not stop" in result["error"]
+    assert (tmp_path / "live.json").exists() and ensured == []
+
+
+def test_restart_recognises_the_launcher_form_and_refuses_a_lookalike(monkeypatch, api_module, tmp_path):
+    (tmp_path / "live.json").write_text(json.dumps({"pid": 4242}), encoding="utf-8")
+    monkeypatch.setattr(api_module, "_PROC_ROOT", tmp_path / "no-proc")
+    kills, ensured = _fake_restart_gates(monkeypatch, api_module)
+    monkeypatch.setattr(api_module, "subprocess", FakeSubprocess(f"/usr/bin/hermes hail --state-dir {tmp_path} serve\n"))
+    assert api_module.restart_hub()["ok"] is True and kills
+
+    kills.clear()
+    (tmp_path / "live.json").write_text(json.dumps({"pid": 4242}), encoding="utf-8")
+    monkeypatch.setattr(api_module, "subprocess", FakeSubprocess("/usr/bin/python3 -m hail_hermes doctor\n"))
+    assert api_module.restart_hub()["ok"] is False and kills == []
+
+
+def test_a_dead_recorded_hub_leaves_no_stale_records(monkeypatch, api_module, tmp_path):
+    (tmp_path / "live.json").write_text(json.dumps({"pid": 4242}), encoding="utf-8")
+    (tmp_path / "autostart.pid").write_text("4242", encoding="utf-8")
+    kills, ensured = _fake_restart_gates(monkeypatch, api_module)
+    monkeypatch.setattr(api_module, "_pid_running", lambda pid: False)
+    assert api_module.restart_hub()["ok"] is True
+    assert not (tmp_path / "live.json").exists() and not (tmp_path / "autostart.pid").exists()

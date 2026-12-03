@@ -277,18 +277,22 @@ def read_settings(state_dir: str | Path | None = None) -> dict[str, Any]:
     defaults = _defaults_for(directory)
     path = directory / "settings.json"
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(data, dict):
-            raise ValueError("settings.json does not hold an object")
+        raw = path.read_bytes()
     except FileNotFoundError:
         return defaults
+    try:
+        data = json.loads(raw.decode("utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("settings.json does not hold an object")
     except ValueError as exc:
         # A truncated or hand-edited file used to crash every caller — the pane could not even
         # open to fix it. Keep the bad copy for inspection and answer with defaults instead.
         # ValueError covers JSONDecodeError and UnicodeDecodeError.
         log.warning("settings.json is not readable (%s); moving it aside", exc)
         try:
-            os.replace(path, path.with_name(f"{path.name}.bad-{time.strftime('%Y%m%d-%H%M%S')}"))
+            # Only the bytes that failed: a writer may have replaced the file since it was read.
+            if path.read_bytes() == raw:
+                os.replace(path, path.with_name(f"{path.name}.bad-{time.strftime('%Y%m%d-%H%M%S')}"))
         except OSError:
             pass
         return defaults
@@ -301,13 +305,44 @@ def read_settings(state_dir: str | Path | None = None) -> dict[str, Any]:
         for key, value in data.items():
             try:
                 kept.update(validate({key: value}))
+                continue
             except ValueError as exc:
-                log.warning("ignoring setting %s: %s", key, exc)
+                problem = exc
+            default = DEFAULTS.get(key)
+            if isinstance(value, dict) and isinstance(default, dict):
+                # A nested object with one unknown switch keeps the switches it knows: falling back to
+                # the defaults would quietly re-allow what the owner had turned off.
+                try:
+                    kept.update(validate({key: {k: v for k, v in value.items() if k in default}}))
+                    _warn_once(f"ignoring part of setting {key}: {problem}")
+                    continue
+                except ValueError:
+                    pass
+            _warn_once(f"ignoring setting {key}: {problem}")
         merged = {**defaults, **kept}
     merged["quick_backend"] = "url" if str(merged.get("quick_url") or "").strip() else "hermes"
     if not merged.get("soul_path"):
         merged["soul_path"] = str(directory / "soul.md")
     return merged
+
+
+_WARNED: set[str] = set()
+
+
+def _warn_once(message: str) -> None:
+    # Settings are read on every turn; one line per problem is enough for the log.
+    if message not in _WARNED:
+        _WARNED.add(message)
+        log.warning("%s", message)
+
+
+def _raw_settings(directory: Path) -> dict[str, Any]:
+    """settings.json exactly as stored, or {} when it is missing or unreadable."""
+    try:
+        data = json.loads((directory / "settings.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 def update_settings(
@@ -322,12 +357,16 @@ def update_settings(
     try:
         filelock.lock(lock_fd)
         merged = {**read_settings(directory), **updates}
+        # Keys this version skipped (written by a newer or older one) stay in the file: saving one
+        # setting must not delete what another version stored.
+        on_disk = _raw_settings(directory)
+        to_write = {**{k: v for k, v in on_disk.items() if k not in merged}, **merged}
         fd, tmp = tempfile.mkstemp(prefix=".settings.", suffix=".tmp", dir=directory)
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
                 if hasattr(os, "fchmod"):
                     os.fchmod(handle.fileno(), 0o600)
-                json.dump(merged, handle, indent=2)
+                json.dump(to_write, handle, indent=2)
                 handle.write("\n")
                 handle.flush()
                 os.fsync(handle.fileno())
