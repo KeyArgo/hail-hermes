@@ -29,7 +29,7 @@ jobs:
         shell: bash
         env:
           PYTHONPATH: ${{ runner.os == 'Windows' && 'plugin;simulator' || 'plugin:simulator' }}
-        run: python -m pytest plugin/tests simulator/tests -q -o addopts="" -rfE
+        run: python -m pytest plugin/tests simulator/tests -q -o addopts="" -rfE -o faulthandler_timeout=25
 
   pane:
     strategy:
