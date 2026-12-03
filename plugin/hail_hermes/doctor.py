@@ -91,7 +91,7 @@ def firewall_rule_exists(port: int) -> bool | None:
     try:
         out = subprocess.run(
             [netsh, "advfirewall", "firewall", "show", "rule", "name=Hail Hermes", "verbose"],
-            capture_output=True, text=True, timeout=15,
+            capture_output=True, text=True, timeout=15, env=_probe_env(),
         )
     except (OSError, subprocess.SubprocessError):
         return None
@@ -140,6 +140,18 @@ def _launcher_check() -> dict[str, Any]:
     )
 
 
+def _probe_env() -> dict[str, str]:
+    """The environment every doctor probe runs with: the plugin's allow-list, never the whole of it."""
+    try:
+        from .audio import child_env
+
+        return child_env()
+    except Exception:  # noqa: BLE001 - a helper import failure must not hide a check
+        # Still never the whole environment: just enough for Windows to start an executable.
+        return {key: value for key, value in os.environ.items()
+                if key.upper() in ("PATH", "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP")}
+
+
 def launcher_blocked() -> tuple[bool, str]:
     """Is Windows Application Control refusing to run Hermes' own launcher?
 
@@ -154,16 +166,9 @@ def launcher_blocked() -> tuple[bool, str]:
     if launcher is None:
         return False, ""
     try:
-        from .audio import child_env
-
-        # A version probe has no business inheriting the app's API keys; use the same allow-list every
-        # other helper process gets. None means "inherit", used only when the helper cannot load.
-        environment: dict[str, str] | None = child_env()
-    except Exception:  # noqa: BLE001 - a helper import failure must not hide the launcher check
-        environment = None
-    try:
+        # A version probe has no business inheriting the app's API keys.
         out = subprocess.run(
-            [str(launcher), "--version"], capture_output=True, text=True, timeout=20, env=environment,
+            [str(launcher), "--version"], capture_output=True, text=True, timeout=20, env=_probe_env(),
         )
     except OSError as exc:
         winerror = getattr(exc, "winerror", None)
@@ -200,7 +205,7 @@ def open_security_home() -> tuple[bool, str]:
     try:
         subprocess.run(
             ["cmd", "/c", "start", "", "windowsdefender://"],
-            capture_output=True, text=True, timeout=15, check=False,
+            capture_output=True, text=True, timeout=15, check=False, env=_probe_env(),
         )
         return True, "Windows Security opened — App & browser control → Smart App Control → Off"
     except (OSError, subprocess.SubprocessError):
@@ -247,7 +252,7 @@ def add_firewall_rule(port: int) -> tuple[bool, str]:
         "dir=in", "action=allow", "protocol=TCP", f"localport={port}", "profile=private,domain",
     ]
     try:
-        out = subprocess.run(command, capture_output=True, text=True, timeout=20)
+        out = subprocess.run(command, capture_output=True, text=True, timeout=20, env=_probe_env())
     except (OSError, subprocess.SubprocessError) as exc:
         return False, f"could not run netsh: {exc}"
     if out.returncode == 0:

@@ -553,6 +553,19 @@ def _pid_cmdline(pid: int) -> str:
     return (out.stdout or "").strip()
 
 
+# How long a restart waits for the old hub to exit after SIGTERM before giving up rather than racing it.
+_RESTART_STOP_SECONDS = 5.0
+
+
+def _forget_stale_hub(directory: Path) -> None:
+    """Drop the records of a hub that is no longer running, so the next start does not trust them."""
+    for stale in ("live.json", "autostart.pid"):
+        try:
+            (directory / stale).unlink()
+        except FileNotFoundError:
+            pass
+
+
 def _pid_running(pid: int) -> bool:
     """Is the recorded hub pid running at all? A cheap kernel question, asked before anything slow."""
     from hail_hermes.autostart import _process_exists
@@ -1296,13 +1309,14 @@ def restart_hub() -> dict[str, Any]:
     pid = _live_pid(state_dir)
     if pid is not None and not _pid_running(pid):
         # The recorded hub is already gone: nothing to stop, and asking Windows for a dead pid's command
-        # line costs seconds. Clean up and start a fresh one.
+        # line costs seconds. Clear its stale records and start a fresh one.
         pid = None
+        _forget_stale_hub(directory)
     if pid is not None:
         from hail_hermes.autostart import looks_like_hub
 
         # `hermes hail … serve` is the usual launch and never names the module; both forms are the hub.
-        if not looks_like_hub(_pid_cmdline(pid)):
+        if not looks_like_hub(_pid_cmdline(pid), directory):
             return {"ok": False, "error": "live.json pid is not a hail_hermes process"}
         try:
             os.kill(pid, signal.SIGTERM)
@@ -1312,14 +1326,13 @@ def restart_hub() -> dict[str, Any]:
             return {"ok": False, "error": str(exc)}
         # Wait for it to actually go, on every platform — /proc only exists on Linux, so on a Mac
         # or Windows this used to be skipped and the new hub raced the old one for the port.
-        deadline = time.monotonic() + 0.5
+        deadline = time.monotonic() + _RESTART_STOP_SECONDS
         while time.monotonic() < deadline and _pid_alive(pid):
-            time.sleep(0.02)
-        for stale in ("live.json", "autostart.pid"):
-            try:
-                (directory / stale).unlink()
-            except FileNotFoundError:
-                pass
+            time.sleep(0.05)
+        if _pid_alive(pid):
+            # Starting a second hub now would race the first for the port and lose its records.
+            return {"ok": False, "error": f"the hub (pid {pid}) did not stop within {_RESTART_STOP_SECONDS:g} s"}
+        _forget_stale_hub(directory)
     with _AUTOSTART_LOCK:
         _AUTOSTART_CACHE["started"] = False
         _AUTOSTART_CACHE["error"] = None

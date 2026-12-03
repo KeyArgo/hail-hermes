@@ -324,8 +324,21 @@ def test_restart_stops_a_confirmed_hub_pid(tmp_path, monkeypatch):
     ("/usr/bin/python3 -m http.server 8767", False),
     ("/usr/lib/firefox/firefox", False),
     ("", False),
+    # Mentions the plugin but is not a running hub: none of these may ever be killed.
+    ("/usr/bin/python3 -m hail_hermes doctor", False),
+    ("vim /src/hail-hermes/plugin/hail_hermes/hub.py", False),
+    ("/usr/bin/hermes hail doctor", False),
+    ("grep hail serve notes.txt", False),
+    ("/usr/bin/python3 -c import sys; sys.argv = ['hail_hermes', '--state-dir', d, 'serve']", True),
 ])
 def test_the_hub_is_recognised_however_it_was_launched(monkeypatch, command, is_hub):
     # The launcher form never names the module; refusing it would make restart unable to stop a real hub.
     monkeypatch.setattr(autostart, "_process_command", lambda pid: command)
     assert autostart._is_hub_process(1234) is is_hub
+
+
+def test_a_hub_for_another_profile_is_not_ours_to_stop():
+    command = "/usr/bin/hermes hail --state-dir /home/u/.hermes/profiles/work/hail-hermes serve"
+    assert autostart.looks_like_hub(command) is True
+    assert autostart.looks_like_hub(command, "/home/u/.hermes/profiles/work/hail-hermes") is True
+    assert autostart.looks_like_hub(command, "/home/u/.hermes/hail-hermes") is False

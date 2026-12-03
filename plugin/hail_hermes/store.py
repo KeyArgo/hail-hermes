@@ -58,6 +58,8 @@ def ensure_owner_only(path: Path) -> None:
         return
     try:
         os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600))
+        # A file from an earlier version keeps its old mode otherwise; tighten it too.
+        os.chmod(path, 0o600)
     except OSError:
         pass
 
