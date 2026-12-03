@@ -339,7 +339,21 @@ def looks_like_hub(command: str, state_dir: str | Path | None = None) -> bool:
     if "hail" in tokens[:serve_at]:
         hail_at = tokens.index("hail")
         program = tokens[hail_at - 1].replace("\\", "/").rsplit("/", 1)[-1] if hail_at else ""
-        by_launcher = program in ("hermes", "hermes.exe")
+        # The installed `hermes` is often a `python -I -c <launcher script> hail … serve`, so the word
+        # before `hail` is the end of that script; the script itself names `hermes_cli`.
+        launcher = program in ("hermes", "hermes.exe") or any("hermes_cli" in t for t in tokens[:hail_at])
+        between = tokens[hail_at + 1:serve_at]
+        options_only = True
+        i = 0
+        while i < len(between):
+            if between[i] == "--state-dir":
+                i += 2
+            elif between[i].startswith("-"):
+                i += 1
+            else:
+                options_only = False
+                break
+        by_launcher = launcher and options_only
     if not (by_module or by_launcher):
         return False
     if state_dir is not None and "--state-dir" in tokens:

@@ -330,6 +330,12 @@ def test_restart_stops_a_confirmed_hub_pid(tmp_path, monkeypatch):
     ("/usr/bin/hermes hail doctor", False),
     ("grep hail serve notes.txt", False),
     ("/usr/bin/python3 -c import sys; sys.argv = ['hail_hermes', '--state-dir', d, 'serve']", True),
+    # The installed `hermes` launcher: `python -I -c <script that imports hermes_cli> hail … serve`.
+    ("/opt/py/bin/python3 -I -c import os, sys\nfrom hermes_cli.main import main\nsys.exit(main())"
+     " hail --state-dir /x serve --host 127.0.0.1", True),
+    ("/opt/py/bin/python3 -I -c from hermes_cli.main import main hail doctor", False),
+    ("/opt/py/bin/python3 -c print(1) hail --state-dir /x serve", False),
+    ("/usr/bin/hermes hail notes serve", False),
 ])
 def test_the_hub_is_recognised_however_it_was_launched(monkeypatch, command, is_hub):
     # The launcher form never names the module; refusing it would make restart unable to stop a real hub.
