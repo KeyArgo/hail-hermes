@@ -664,8 +664,8 @@ def test_build_tts_piper_and_auto(tmp_path, monkeypatch):
 
     monkeypatch.setattr("hail_hermes.audio._PIPER_PYTHON", str(piper_py))
     monkeypatch.setattr("hail_hermes.audio._PIPER_MODEL", str(piper_model))
-    monkeypatch.setattr("hail_hermes.audio._KOKORO_PYTHON", str(kokoro_py))
-    monkeypatch.setattr("hail_hermes.audio._KOKORO_MODEL_DIR", str(kokoro_dir))
+    monkeypatch.setattr("hail_hermes.audio._kokoro_python", lambda: str(kokoro_py))
+    monkeypatch.setattr("hail_hermes.audio._kokoro_model_dir", lambda: str(kokoro_dir))
     monkeypatch.delenv("HERMES_HOME", raising=False)
     monkeypatch.setattr("hail_hermes.audio.shutil.which", lambda name: None)
 
@@ -730,7 +730,7 @@ def test_cli_serve_default_agent_toolsets_and_voice_settings(tmp_path, monkeypat
     piper_model.write_bytes(b"onnx")
     monkeypatch.setattr("hail_hermes.audio._PIPER_PYTHON", str(piper_py))
     monkeypatch.setattr("hail_hermes.audio._PIPER_MODEL", str(piper_model))
-    monkeypatch.setattr("hail_hermes.audio._KOKORO_PYTHON", str(tmp_path / "no-kokoro"))
+    monkeypatch.setattr("hail_hermes.audio._kokoro_python", lambda: str(tmp_path / "no-kokoro"))
     monkeypatch.setattr("hail_hermes.audio.shutil.which", lambda name: None)
 
     hub = build_hub({"state_dir": str(tmp_path / "state")})

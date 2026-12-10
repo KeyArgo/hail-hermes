@@ -49,6 +49,7 @@ except ModuleNotFoundError:  # pragma: no cover
 from hail_hermes.agent import list_hermes_sessions
 from hail_hermes.autostart import HubStartError, ensure_hub
 from hail_hermes import filelock
+from hail_hermes import home
 from hail_hermes.control import ControlClient, HubUnavailable
 from hail_hermes.quick import fetch_endpoint_models, list_quick_models
 from hail_hermes.kokoro_worker import parse_voice_spec
@@ -778,19 +779,7 @@ def hermes_models() -> dict[str, Any]:
 
 
 def _hermes_home() -> Path:
-    env = os.environ.get("HERMES_HOME", "").strip()
-    if env:
-        return Path(env)
-    candidates: list[Path] = []
-    if os.name == "nt":
-        local = os.environ.get("LOCALAPPDATA", "").strip()
-        if local:
-            candidates.append(Path(local) / "hermes")
-    candidates.append(Path.home() / ".hermes")
-    for cand in candidates:
-        if cand.exists():
-            return cand
-    return candidates[-1]
+    return home.hermes_home()
 
 
 @router.get("/setup-check")

@@ -14,12 +14,13 @@ when it answers the turn.
 from __future__ import annotations
 
 import json
-import os
 import time
 import urllib.request
 from urllib.parse import urlparse
 from pathlib import Path
 from typing import Any
+
+from . import home
 
 # Providers that run on this machine and need no credential.
 LOCAL_HOSTS = ("127.0.0.1", "localhost", "0.0.0.0", "::1")
@@ -29,14 +30,7 @@ LOCAL_PROVIDERS = {"lmstudio", "ollama", "vllm", "llamacpp"}
 
 def hermes_home() -> Path:
     """The active Hermes home (profile aware), or the Windows/Linux default."""
-    env = os.environ.get("HERMES_HOME", "").strip()
-    if env:
-        return Path(env)
-    if os.name == "nt":
-        local = os.environ.get("LOCALAPPDATA", "").strip()
-        if local and (Path(local) / "hermes").exists():
-            return Path(local) / "hermes"
-    return Path.home() / ".hermes"
+    return home.hermes_home()
 
 
 def _config(home: Path) -> dict[str, Any]:

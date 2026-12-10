@@ -13,15 +13,14 @@ import time
 from pathlib import Path
 from typing import Any
 
-from . import filelock
+from . import filelock, home
 
 
 def default_state_dir() -> Path:
     env = os.environ.get("HAIL_HERMES_STATE") or os.environ.get("HERMES_POCKET_STATE")
     if env:
         return Path(env).expanduser()
-    home = os.environ.get("HERMES_HOME") or "~/.hermes"
-    profile = Path(home).expanduser()
+    profile = home.hermes_home()
     legacy = profile / "pocket"
     return legacy if legacy.is_dir() else profile / "hail-hermes"
 

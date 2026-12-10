@@ -8,7 +8,7 @@ pay a cold start on every turn. Wire format:
             followed by exactly N bytes of s16le mono PCM
             or ``{"id": n, "ok": false, "error": "..."}``
 
-Runs under ``~/.hermes/voice-venv/bin/python``. Imports are stdlib, numpy, and
+Runs under the profile's ``voice-venv/bin/python``. Imports are stdlib, numpy, and
 kokoro_onnx only. CPU execution provider only — this process must not touch the GPU.
 """
 

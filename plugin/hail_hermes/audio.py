@@ -21,6 +21,7 @@ import wave
 from typing import Any, Protocol
 
 from .protocol import SAMPLE_RATE
+from . import home
 
 log = logging.getLogger(__name__)
 
@@ -350,8 +351,17 @@ class HermesSTT:
 
 
 _PARAKEET_WORKER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "parakeet_worker.py")
-_PARAKEET_PYTHON = "~/.hermes/voice-venv/bin/python"
-_PARAKEET_MODEL_DIR = "~/.hermes/models/parakeet-tdt-0.6b-v3-int8"
+
+
+def _parakeet_python() -> str:
+    voice_venv = home.hermes_home() / "voice-venv"
+    if os.name == "nt":
+        return str(voice_venv / "Scripts" / "python.exe")
+    return str(voice_venv / "bin" / "python")
+
+
+def _parakeet_model_dir() -> str:
+    return str(home.hermes_home() / "models" / "parakeet-tdt-0.6b-v3-int8")
 
 
 class ParakeetSTT:
@@ -373,8 +383,8 @@ class ParakeetSTT:
         timeout: float = 30.0,
         worker_cmd: list[str] | None = None,
     ):
-        self.python = os.path.expanduser(python or _PARAKEET_PYTHON)
-        self.model_dir = os.path.expanduser(model_dir or _PARAKEET_MODEL_DIR)
+        self.python = os.path.expanduser(python or _parakeet_python())
+        self.model_dir = os.path.expanduser(model_dir or _parakeet_model_dir())
         self.timeout = timeout
         self.worker_cmd = list(worker_cmd) if worker_cmd is not None else None
         self._proc: asyncio.subprocess.Process | None = None
@@ -597,9 +607,20 @@ class EspeakTTS(CommandTTS):
 
 
 _KOKORO_WORKER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kokoro_worker.py")
-_KOKORO_PYTHON = "~/.hermes/voice-venv/bin/python"
+
+
+def _kokoro_python() -> str:
+    voice_venv = home.hermes_home() / "voice-venv"
+    if os.name == "nt":
+        return str(voice_venv / "Scripts" / "python.exe")
+    return str(voice_venv / "bin" / "python")
+
+
+def _kokoro_model_dir() -> str:
+    return str(home.hermes_home() / "tts" / "kokoro")
+
+
 _KOKORO_GPU_PYTHON = "~/.local/share/pocket-kokoro-gpu-venv/bin/python"
-_KOKORO_MODEL_DIR = "~/.hermes/profiles/dev/tts/kokoro"
 _PIPER_WORKER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "piper_worker.py")
 _PIPER_PYTHON = "~/.local/share/pocket-piper-venv/bin/python"
 _PIPER_MODEL = "~/.local/share/piper-voices/en_US-lessac-medium.onnx"
@@ -810,8 +831,8 @@ class KokoroTTS(_WorkerTTS):
         worker_cmd: list[str] | None = None,
     ):
         super().__init__(timeout=timeout, worker_cmd=worker_cmd)
-        self.python = os.path.expanduser(python or _KOKORO_PYTHON)
-        self.model_dir = os.path.expanduser(model_dir or _KOKORO_MODEL_DIR)
+        self.python = os.path.expanduser(python or _kokoro_python())
+        self.model_dir = os.path.expanduser(model_dir or _kokoro_model_dir())
         self.voice = voice
         self._default_voice = voice
         self.speed = speed
@@ -899,8 +920,8 @@ def _espeak_binary() -> str | None:
 
 
 def _parakeet_files_exist(python: str | None = None, model_dir: str | None = None) -> bool:
-    py = os.path.expanduser(python or _PARAKEET_PYTHON)
-    mdir = os.path.expanduser(model_dir or _PARAKEET_MODEL_DIR)
+    py = os.path.expanduser(python or _parakeet_python())
+    mdir = os.path.expanduser(model_dir or _parakeet_model_dir())
     return os.path.isfile(py) and os.path.isdir(mdir)
 
 
@@ -950,21 +971,11 @@ def _piper_files_exist(python: str | None = None, model: str | None = None) -> b
 
 
 def _resolve_kokoro_model_dir(model_dir: str | None = None) -> str:
-    mdir = os.path.expanduser(model_dir or _KOKORO_MODEL_DIR)
-    if (
-        model_dir is None
-        and _KOKORO_MODEL_DIR == "~/.hermes/profiles/dev/tts/kokoro"
-        and os.environ.get("HERMES_HOME")
-        and not os.path.isfile(os.path.join(mdir, "kokoro-v1.0.onnx"))
-    ):
-        alt = os.path.join(os.path.expanduser(os.environ["HERMES_HOME"]), "tts", "kokoro")
-        if os.path.isfile(os.path.join(alt, "kokoro-v1.0.onnx")):
-            return alt
-    return mdir
+    return os.path.expanduser(model_dir or _kokoro_model_dir())
 
 
 def _kokoro_files_exist(python: str | None = None, model_dir: str | None = None) -> bool:
-    py = os.path.expanduser(python or _KOKORO_PYTHON)
+    py = os.path.expanduser(python or _kokoro_python())
     mdir = _resolve_kokoro_model_dir(model_dir)
     return (
         os.path.isfile(py)
