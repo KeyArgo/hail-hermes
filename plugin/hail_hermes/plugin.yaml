@@ -1,5 +1,5 @@
 name: hail-hermes
-version: "1.0.0"
+version: "1.0.1"
 description: >
   Talk to your Hermes agent out loud — in the desktop panel, or from a watch it pairs with in four
   digits. This plugin is the hub: it speaks answers aloud, mirrors the same session on a Wear OS watch

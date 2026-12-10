@@ -4,6 +4,19 @@ Versions follow the suite's `VERSIONING-STANDARD.md`: `plugin.yaml` names the re
 each build carries its real identity (version · commit · date · dirty) from `version_stamp.py`,
 shown **in the pane header** and at `GET /v1/version`. The status bar carries only the ⌚ chip.
 
+## [1.0.1] — 2026-12-10
+
+### Catalog review fixes (PR #154028)
+- **The watch app is a release download.** `assets/hail-wear-1.0.0-debug.apk` is no longer tracked, so
+  no compiled file ships inside the plugin. The same app is attached to this release as
+  `hail-wear-debug.apk`, and the install guides link there. A test fails if any compiled file is
+  tracked again.
+- **The Hermes home comes from Hermes, on every call.** Hub state, sessions, the model list, the
+  dashboard and the local voice defaults resolve their folder through
+  `hermes_constants.get_hermes_home()`, so each profile in a shared gateway or dashboard uses its own
+  home instead of the launch profile's. `HAIL_HERMES_STATE` still overrides the state folder. The
+  Kokoro voice default no longer names a developer profile.
+
 ## [1.0.0] — 2026-12-03
 
 ### A destination in the app
