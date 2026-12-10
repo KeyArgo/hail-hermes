@@ -40,17 +40,11 @@ the pane is the same agent and the same voice.
 The watch app is a separate Android app; the plugin only contains the computer half, and no plugin can
 install a second Android app on your behalf.
 
-It ships inside this repo as **[`assets/hail-wear-1.0.0-debug.apk`](assets/hail-wear-1.0.0-debug.apk)**, so
-installing the plugin already put a copy on your machine:
+Download it from the [v1.0.1 release](https://github.com/KeyArgo/hail-hermes/releases/tag/v1.0.1): **[`hail-wear-debug.apk`](https://github.com/KeyArgo/hail-hermes/releases/download/v1.0.1/hail-wear-debug.apk)**. The plugin
+itself carries no compiled files; the APK is built from `wear/` by the `apk` workflow and attached to
+the release.
 
-```bash
-# Windows
-%USERPROFILE%\AppData\Local\hermes\plugins\hail-hermes\assets\hail-wear-1.0.0-debug.apk
-# macOS / Linux
-~/.hermes/plugins/hail-hermes/assets/hail-wear-1.0.0-debug.apk
-```
-
-There is no Play Store listing and no GitHub release, so that file is the only distribution. It is
+There is no Play Store listing, so the release is the only distribution. It is
 **debug-signed**: Android will call it an unknown developer, and Play Protect may ask you to confirm.
 That is expected for a sideloaded build.
 
@@ -58,7 +52,7 @@ Installing it needs adb with wireless debugging on the watch:
 
 ```bash
 adb connect <watch-ip>:<port>        # the port is shown in the watch's developer options
-adb install -r hail-wear-1.0.0-debug.apk
+adb install -r hail-wear-debug.apk
 ```
 
 Requires **Wear OS 3 or newer** (the APK's `minSdk` is 30 — Galaxy Watch 4 and later). To build it

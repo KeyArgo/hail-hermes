@@ -4,17 +4,10 @@ Everything here is for the watch half. The panel needs none of it.
 
 ## 1. Install the APK
 
-The APK ships in this repo at `assets/hail-wear-1.0.0-debug.apk`, and installing the plugin put a copy
-in your Hermes data dir:
+Download **[`hail-wear-debug.apk`](https://github.com/KeyArgo/hail-hermes/releases/download/v1.0.1/hail-wear-debug.apk)** from the [v1.0.1 release](https://github.com/KeyArgo/hail-hermes/releases/tag/v1.0.1). The plugin itself
+carries no compiled files.
 
-```bash
-# Windows
-%USERPROFILE%\AppData\Local\hermes\plugins\hail-hermes\assets\hail-wear-1.0.0-debug.apk
-# macOS / Linux
-~/.hermes/plugins/hail-hermes/assets/hail-wear-1.0.0-debug.apk
-```
-
-There is no Play Store listing and no GitHub release, so that file is the only distribution. It is
+There is no Play Store listing, so the release is the only distribution. It is
 debug-signed — Android will show it as an unknown developer and Play Protect may ask you to confirm.
 That is normal for a sideloaded build.
 
@@ -27,7 +20,7 @@ and port it shows. Then, on the computer:
 ```bash
 adb pair <watch-ip>:<pair-port>     # the six-digit code the watch shows
 adb connect <watch-ip>:<port>
-adb install -r hail-wear-1.0.0-debug.apk
+adb install -r hail-wear-debug.apk
 ```
 
 `adb pair` is a one-time step per watch; `adb connect` is what you re-run after the watch reboots.

@@ -71,7 +71,7 @@ shows the same address in its **Connect a watch** card.
 | State directory | `%LOCALAPPDATA%\hermes\hail-hermes\` |
 | Control token | `<state>/control.token` (bearer, local only) |
 | Hub log | `<state>/hub.log` — every connect, STT result and turn timing |
-| Watch APK | `assets/hail-wear-1.0.0-debug.apk` in the repo; installed by `plugins install` |
+| Watch APK | `hail-wear-debug.apk` on the [v1.0.1 release](https://github.com/KeyArgo/hail-hermes/releases/tag/v1.0.1); not shipped in the plugin |
 
 ## What can break, and the tell
 

@@ -1,32 +1,32 @@
-"""The watch APK ships inside the repo.
+"""The watch APK is a release download, never a tracked file.
 
-There are no GitHub Releases here on purpose (an early project decision: the first public KeyArgo release is the
-first non-dev version), which makes a plugin install the only way a wear user gets the app without an
-Android SDK. If assets/ disappears or the guides go back to pointing at a release page, every
-instruction we give a judge leads to a 404 — so the tests hold both ends down.
+The Hermes plugin catalog refuses any tracked compiled binary (rule 17): the install subdir is the repo
+root, so a tracked APK would ship inside every plugin install where nobody can review it. The app is
+built from ``wear/`` and attached to the GitHub release instead, and the guides link there.
 """
 from pathlib import Path
-import zipfile
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
-APK = ROOT / "assets" / "hail-wear-1.0.0-debug.apk"
+RELEASE_APK = "https://github.com/KeyArgo/hail-hermes/releases/download/v1.0.1/hail-wear-debug.apk"
 
 
-def test_apk_ships_with_the_repo():
-    assert APK.is_file(), f"watch APK is missing: {APK}"
-    # A truncated or placeholder file would pass is_file() and still be useless on a watch.
-    assert APK.stat().st_size > 5_000_000, f"APK looks truncated: {APK.stat().st_size} bytes"
+def _tracked() -> list[str]:
+    out = subprocess.run(["git", "-C", str(ROOT), "ls-files"], capture_output=True, text=True, check=False)
+    return out.stdout.splitlines() if out.returncode == 0 else []
 
 
-def test_apk_is_an_installable_archive():
-    with zipfile.ZipFile(APK) as apk:
-        names = apk.namelist()
-    assert "AndroidManifest.xml" in names
-    assert any(name.endswith(".dex") for name in names), "no classes.dex — not an APK"
+def test_no_compiled_binary_is_tracked():
+    tracked = _tracked()
+    if not tracked:  # not a git checkout (an installed copy): the install itself is the proof
+        assert not list(ROOT.glob("assets/*.apk")), "an APK ships inside the plugin"
+        return
+    binaries = [p for p in tracked if p.lower().endswith((".apk", ".aab", ".jar", ".dex", ".so", ".exe", ".dll"))]
+    assert not binaries, f"tracked compiled files: {binaries}"
 
 
-def test_guides_point_at_the_file_not_a_release():
+def test_guides_point_at_the_release_download():
     for doc in (ROOT / "docs" / "INSTALL.md", ROOT / "docs" / "TEST-ON-WATCH.md"):
         text = doc.read_text(encoding="utf-8")
-        assert "releases/latest" not in text, f"{doc.name} still points at a release page"
-        assert "assets/hail-wear-1.0.0-debug.apk" in text, f"{doc.name} does not name the shipped APK"
+        assert RELEASE_APK in text, f"{doc.name} does not link the release APK"
+        assert "assets/hail-wear" not in text, f"{doc.name} still points at a tracked APK"
