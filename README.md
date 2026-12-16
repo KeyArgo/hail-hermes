@@ -1,6 +1,10 @@
-# Hail Hermes
+<p align="center">
+  <img src="assets/catalog/banner.png" alt="Hail Hermes — Desktop Voice + Wear OS Companion" width="100%"/>
+</p>
 
-**Talk to your Hermes agent out loud — in the desktop panel, or from a watch it pairs with in four digits.**
+<h1 align="center">Hail Hermes</h1>
+
+<p align="center"><em>Talk to your Hermes agent out loud — in the desktop panel, or from a Wear OS / Galaxy Watch paired in four digits.</em></p>
 
 [![checks](https://github.com/KeyArgo/hail-hermes/actions/workflows/checks.yml/badge.svg)](https://github.com/KeyArgo/hail-hermes/actions/workflows/checks.yml)
 ![tests](https://img.shields.io/badge/tests-403%20passing-brightgreen)
